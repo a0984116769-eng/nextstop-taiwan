@@ -2,6 +2,7 @@
   "use strict";
 
   var FAV_KEY = "tw-guide-favorites";
+  var TRIP_KEY = "tw-guide-last-trip"; // 上次選的出發地與交通工具，下次自動帶入
 
   function $(id) { return document.getElementById(id); }
 
@@ -297,6 +298,12 @@
   var cityOther = $("g-city-other");
   var F_COUNTY = genForm.elements.county;
   var F_AREA = genForm.elements.area;
+  var F_ORIGIN = genForm.elements.origin;
+  var F_TRANSPORT = genForm.elements.transport;
+  var originSelect = $("g-origin-select");
+  var originOther = $("g-origin-other");
+  var DEFAULT_ORIGIN = "臺北市";
+  var TRANSPORTS = ["不指定", "高鐵", "台鐵", "客運", "自行開車", "騎機車", "飛機／船"];
 
   function findCountry(name) {
     for (var i = 0; i < PLACES.length; i++) {
@@ -322,6 +329,34 @@
   });
   countrySelect.appendChild(option(OTHER, "✏️ 其他（自己輸入）"));
 
+  // 出發地：同樣列出 22 個縣市，選「其他」可以自己輸入（例如鄉鎮、車站）
+  PLACES.forEach(function (group) {
+    var og = el("optgroup");
+    og.label = group.region;
+    group.counties.forEach(function (c) { og.appendChild(option(c.name, c.name)); });
+    originSelect.appendChild(og);
+  });
+  originSelect.appendChild(option(OTHER, "✏️ 其他（自己輸入）"));
+
+  // 上次用的出發地與交通工具（只存在這台裝置）
+  function lastTrip() {
+    try {
+      var v = JSON.parse(localStorage.getItem(TRIP_KEY) || "{}");
+      return {
+        origin: typeof v.origin === "string" && v.origin.trim() && v.origin.length <= 50 ? v.origin.trim() : DEFAULT_ORIGIN,
+        transport: TRANSPORTS.indexOf(v.transport) !== -1 ? v.transport : "不指定",
+      };
+    } catch (e) { return { origin: DEFAULT_ORIGIN, transport: "不指定" }; }
+  }
+  function saveTrip(origin, transport) {
+    try { localStorage.setItem(TRIP_KEY, JSON.stringify({ origin: origin, transport: transport })); } catch (e) { /* 無法儲存時忽略 */ }
+  }
+  function applyTrip(t) {
+    F_ORIGIN.value = t.origin;
+    F_TRANSPORT.value = t.transport;
+  }
+  applyTrip(lastTrip());
+
   function fillCities(county) {
     citySelect.textContent = "";
     citySelect.appendChild(option("", "不指定，推薦 5 個地區"));
@@ -337,6 +372,10 @@
 
   // 依文字欄位的值，更新下拉選單的顯示
   function syncSelects() {
+    var origin = F_ORIGIN.value.trim();
+    var originKnown = !!findCountry(origin);
+    originSelect.value = originKnown ? origin : OTHER;
+    originOther.hidden = originKnown;
     var county = F_COUNTY.value.trim();
     var area = F_AREA.value.trim();
     var known = !!findCountry(county);
@@ -361,6 +400,20 @@
     countryOther.hidden = v !== OTHER;
     if (v === OTHER) F_COUNTY.focus();
     syncPicks();
+  });
+  originSelect.addEventListener("change", function () {
+    var v = originSelect.value;
+    F_ORIGIN.value = v === OTHER ? "" : v;
+    F_ORIGIN.setAttribute("aria-invalid", "false");
+    originSelect.setAttribute("aria-invalid", "false");
+    originOther.hidden = v !== OTHER;
+    if (v === OTHER) F_ORIGIN.focus();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#transport-picks button"), function (b) {
+    b.addEventListener("click", function () {
+      F_TRANSPORT.value = b.dataset.transport;
+      syncPicks();
+    });
   });
   citySelect.addEventListener("change", function () {
     var v = citySelect.value;
@@ -410,12 +463,15 @@
     Array.prototype.forEach.call(document.querySelectorAll("#budget-picks button"), function (b) {
       b.setAttribute("aria-pressed", b.dataset.budget === String(genForm.elements.budget.value) ? "true" : "false");
     });
+    Array.prototype.forEach.call(document.querySelectorAll("#transport-picks button"), function (b) {
+      b.setAttribute("aria-pressed", b.dataset.transport === F_TRANSPORT.value ? "true" : "false");
+    });
     var days = parseInt(genForm.elements.days.value, 10);
     document.querySelector('.step-btn[data-step="-1"]').disabled = days <= 1;
     document.querySelector('.step-btn[data-step="1"]').disabled = days >= 14;
   }
   ["county", "budget", "days"].forEach(function (k) { genForm.elements[k].addEventListener("input", syncPicks); });
-  genForm.addEventListener("reset", function () { setTimeout(function () { syncSelects(); syncPicks(); }, 0); });
+  genForm.addEventListener("reset", function () { setTimeout(function () { applyTrip(lastTrip()); syncSelects(); syncPicks(); }, 0); });
   syncSelects();
   syncPicks();
 
@@ -441,7 +497,8 @@
   function renderSuggestions(data) {
     var areas = Array.isArray(data.areas) ? data.areas : [];
     $("suggest-heading").textContent = (data.county || "") + "：推薦 " + areas.length + " 個地區";
-    $("suggest-sub").textContent = "每個地區 " + data.days + " 天、每人每天約 NT$" +
+    $("suggest-sub").textContent = (data.origin ? "從" + data.origin + "出發" + (data.transport && data.transport !== "不指定" ? "（" + data.transport + "）" : "") + "，" : "") +
+      "每個地區 " + data.days + " 天、每人每天約 NT$" +
       Number(data.budget).toLocaleString("zh-TW") + "。挑一個喜歡的，按「產生完整攻略」就會產生含路線圖、景點照片的攻略。";
     suggestList.textContent = "";
     areas.forEach(function (c, i) {
@@ -483,6 +540,8 @@
         // 用這個地區重新送出表單
         F_COUNTY.value = data.county || F_COUNTY.value;
         F_AREA.value = c.area;
+        if (data.origin) F_ORIGIN.value = data.origin;
+        if (TRANSPORTS.indexOf(data.transport) !== -1) F_TRANSPORT.value = data.transport;
         genForm.elements.days.value = data.days;
         genForm.elements.budget.value = data.budget;
         syncSelects();
@@ -550,19 +609,23 @@
     if (!client) return;
     hideMessage(genMsg);
 
+    var origin = F_ORIGIN.value.trim();
+    var transport = TRANSPORTS.indexOf(F_TRANSPORT.value) !== -1 ? F_TRANSPORT.value : "不指定";
     var county = F_COUNTY.value.trim();
     var area = F_AREA.value.trim();
     var days = Number(genForm.elements.days.value);
     var budget = Number(genForm.elements.budget.value);
     var problems = [];
     var bad = {};
-    if (!county) { problems.push("請填寫「縣市」"); bad.county = true; }
+    if (!origin) { problems.push("請填寫「出發地」"); bad.origin = true; }
+    if (!county) { problems.push("請填寫「目的地縣市」"); bad.county = true; }
     if (!Number.isInteger(days) || days < 1 || days > 14) { problems.push("天數必須是 1～14 的整數"); bad.days = true; }
     if (!Number.isInteger(budget) || budget < 0 || budget > 1000000) { problems.push("預算必須是 0～1,000,000 的整數"); bad.budget = true; }
-    ["county", "days", "budget"].forEach(function (k) {
+    ["origin", "county", "days", "budget"].forEach(function (k) {
       genForm.elements[k].setAttribute("aria-invalid", bad[k] ? "true" : "false");
     });
     countrySelect.setAttribute("aria-invalid", bad.county ? "true" : "false");
+    originSelect.setAttribute("aria-invalid", bad.origin ? "true" : "false");
     if (problems.length) {
       showMessage(genMsg, problems.join("；") + "。", "err");
       return;
@@ -571,9 +634,10 @@
     genBtn.disabled = true;
     genBtn.textContent = area ? "AI 整理攻略中，請稍候…" : "AI 挑選地區中，請稍候…";
     startProgress(area ? "guide" : "suggest");
+    saveTrip(origin, transport);
 
     client.functions
-      .invoke(FN, { body: { county: county, area: area, days: days, budget: budget } })
+      .invoke(FN, { body: { origin: origin, transport: transport, county: county, area: area, days: days, budget: budget } })
       .then(function (r) {
         if (r.error) {
           stopProgress(false);
@@ -671,9 +735,12 @@
     return area && name.indexOf(area) === -1 ? name + " " + area : name;
   }
 
-  // 從上一個地點到這個地點的大眾運輸路線（Google 地圖）
+  // 從上一個地點到這個地點的路線（Google 地圖）：自行開車、騎機車用開車路線，其他用大眾運輸
+  function travelMode(g) {
+    return g.req_transport === "自行開車" || g.req_transport === "騎機車" ? "driving" : "transit";
+  }
   function directionsUrl(from, to, g) {
-    return "https://www.google.com/maps/dir/?api=1&travelmode=transit&origin=" +
+    return "https://www.google.com/maps/dir/?api=1&travelmode=" + travelMode(g) + "&origin=" +
       encodeURIComponent(mapQuery(from, g)) + "&destination=" + encodeURIComponent(mapQuery(to, g));
   }
 
@@ -937,7 +1004,10 @@
 
   function renderGuide(g) {
     $("guide-title").textContent = guideName(g);
-    var asked = g.req_county + (g.req_area ? "・" + g.req_area : "") + "，" + g.req_days + " 天，每人每天約 NT$" +
+    var asked = (g.req_origin ? "從" + g.req_origin + "出發到" : "") +
+      g.req_county + (g.req_area ? "・" + g.req_area : "") +
+      (g.req_transport && g.req_transport !== "不指定" ? "，" + g.req_transport : "") +
+      "，" + g.req_days + " 天，每人每天約 NT$" +
       Number(g.req_budget_twd).toLocaleString("zh-TW");
     $("guide-meta").textContent =
       "建議 " + g.days + " 天・AI 整理日期 " + g.compiled_on + "・模型 " + g.model + "\n查詢條件：" + asked;
