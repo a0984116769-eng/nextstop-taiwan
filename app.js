@@ -302,6 +302,10 @@
   var F_TRANSPORT = genForm.elements.transport;
   var originSelect = $("g-origin-select");
   var originOther = $("g-origin-other");
+  var F_ORIGIN_AREA = genForm.elements.origin_area;
+  var originAreaSelect = $("g-origin-area-select");
+  var originAreaOther = $("g-origin-area-other");
+  var DISTRICTS = window.NEXTSTOP_DISTRICTS || {};
   var DEFAULT_ORIGIN = "臺北市";
   var TRANSPORTS = ["不指定", "高鐵", "台鐵", "客運", "自行開車", "騎機車", "飛機／船"];
 
@@ -339,21 +343,51 @@
   originSelect.appendChild(option(OTHER, "✏️ 其他（自己輸入）"));
 
   // 上次用的出發地與交通工具（只存在這台裝置）
-  function lastTrip() {
-    try {
-      var v = JSON.parse(localStorage.getItem(TRIP_KEY) || "{}");
-      return {
-        origin: typeof v.origin === "string" && v.origin.trim() && v.origin.length <= 50 ? v.origin.trim() : DEFAULT_ORIGIN,
-        transport: TRANSPORTS.indexOf(v.transport) !== -1 ? v.transport : "不指定",
-      };
-    } catch (e) { return { origin: DEFAULT_ORIGIN, transport: "不指定" }; }
+  function cleanText(v, max) {
+    return typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : "";
   }
-  function saveTrip(origin, transport) {
-    try { localStorage.setItem(TRIP_KEY, JSON.stringify({ origin: origin, transport: transport })); } catch (e) { /* 無法儲存時忽略 */ }
+  function lastTrip() {
+    var t = { county: DEFAULT_ORIGIN, area: "", transport: "不指定" };
+    try {
+      var v = JSON.parse(localStorage.getItem(TRIP_KEY) || "{}") || {};
+      var county = cleanText(v.originCounty, 20) || cleanText(v.origin, 20);
+      if (county) {
+        t.county = county;
+        t.area = cleanText(v.originArea, 29);
+      }
+      if (TRANSPORTS.indexOf(v.transport) !== -1) t.transport = v.transport;
+    } catch (e) { /* 讀不到時用預設 */ }
+    return t;
+  }
+  function saveTrip(county, area, transport) {
+    try {
+      localStorage.setItem(TRIP_KEY, JSON.stringify({ originCounty: county, originArea: area, transport: transport }));
+    } catch (e) { /* 無法儲存時忽略 */ }
   }
   function applyTrip(t) {
-    F_ORIGIN.value = t.origin;
+    F_ORIGIN.value = t.county;
+    F_ORIGIN_AREA.value = t.area;
     F_TRANSPORT.value = t.transport;
+  }
+  // 出發地的地區選單：這個縣市的鄉鎮市區
+  function fillOriginAreas(county) {
+    originAreaSelect.textContent = "";
+    originAreaSelect.appendChild(option("", "不指定"));
+    var list = DISTRICTS[county];
+    if (list) {
+      var og = el("optgroup");
+      og.label = "鄉鎮市區";
+      list.forEach(function (name) { og.appendChild(option(name, name)); });
+      originAreaSelect.appendChild(og);
+    }
+    originAreaSelect.appendChild(option(OTHER, "✏️ 其他（自己輸入，例如車站）"));
+  }
+  // 送出的出發地：縣市＋地區，例如「臺中市豐原區」；自己輸入的地點用「・」隔開
+  function originText() {
+    var county = F_ORIGIN.value.trim();
+    var area = F_ORIGIN_AREA.value.trim();
+    if (!county || !area) return county;
+    return (DISTRICTS[county] || []).indexOf(area) !== -1 ? county + area : county + "・" + area;
   }
   applyTrip(lastTrip());
 
@@ -376,6 +410,11 @@
     var originKnown = !!findCountry(origin);
     originSelect.value = originKnown ? origin : OTHER;
     originOther.hidden = originKnown;
+    var originArea = F_ORIGIN_AREA.value.trim();
+    fillOriginAreas(originKnown ? origin : "");
+    var originAreaKnown = originKnown && (DISTRICTS[origin] || []).indexOf(originArea) !== -1;
+    originAreaSelect.value = !originArea ? "" : (originAreaKnown ? originArea : OTHER);
+    originAreaOther.hidden = !originArea || originAreaKnown;
     var county = F_COUNTY.value.trim();
     var area = F_AREA.value.trim();
     var known = !!findCountry(county);
@@ -407,7 +446,18 @@
     F_ORIGIN.setAttribute("aria-invalid", "false");
     originSelect.setAttribute("aria-invalid", "false");
     originOther.hidden = v !== OTHER;
+    // 換縣市：地區回到「不指定」
+    F_ORIGIN_AREA.value = "";
+    fillOriginAreas(v === OTHER ? "" : v);
+    originAreaSelect.value = "";
+    originAreaOther.hidden = true;
     if (v === OTHER) F_ORIGIN.focus();
+  });
+  originAreaSelect.addEventListener("change", function () {
+    var v = originAreaSelect.value;
+    F_ORIGIN_AREA.value = v === OTHER ? "" : v;
+    originAreaOther.hidden = v !== OTHER;
+    if (v === OTHER) F_ORIGIN_AREA.focus();
   });
   citySelect.addEventListener("change", function () {
     var v = citySelect.value;
@@ -531,7 +581,6 @@
         // 用這個地區重新送出表單
         F_COUNTY.value = data.county || F_COUNTY.value;
         F_AREA.value = c.area;
-        if (data.origin) F_ORIGIN.value = data.origin;
         if (TRANSPORTS.indexOf(data.transport) !== -1) F_TRANSPORT.value = data.transport;
         genForm.elements.days.value = data.days;
         genForm.elements.budget.value = data.budget;
@@ -600,7 +649,7 @@
     if (!client) return;
     hideMessage(genMsg);
 
-    var origin = F_ORIGIN.value.trim();
+    var origin = originText();
     var transport = TRANSPORTS.indexOf(F_TRANSPORT.value) !== -1 ? F_TRANSPORT.value : "不指定";
     var county = F_COUNTY.value.trim();
     var area = F_AREA.value.trim();
@@ -608,7 +657,7 @@
     var budget = Number(genForm.elements.budget.value);
     var problems = [];
     var bad = {};
-    if (!origin) { problems.push("請填寫「出發地」"); bad.origin = true; }
+    if (!origin) { problems.push("請填寫「出發地縣市」"); bad.origin = true; }
     if (!county) { problems.push("請填寫「目的地縣市」"); bad.county = true; }
     if (!Number.isInteger(days) || days < 1 || days > 14) { problems.push("天數必須是 1～14 的整數"); bad.days = true; }
     if (!Number.isInteger(budget) || budget < 0 || budget > 1000000) { problems.push("預算必須是 0～1,000,000 的整數"); bad.budget = true; }
@@ -625,7 +674,7 @@
     genBtn.disabled = true;
     genBtn.textContent = area ? "AI 整理攻略中，請稍候…" : "AI 挑選地區中，請稍候…";
     startProgress(area ? "guide" : "suggest");
-    saveTrip(origin, transport);
+    saveTrip(F_ORIGIN.value.trim(), F_ORIGIN_AREA.value.trim(), transport);
 
     client.functions
       .invoke(FN, { body: { origin: origin, transport: transport, county: county, area: area, days: days, budget: budget } })

@@ -8,7 +8,7 @@
 //
 // 修改網頁檔案後，請把 VERSION 加 1，讓使用者拿到新版。
 
-var VERSION = "v3";
+var VERSION = "v4";
 var SHELL_CACHE = "tw-shell-" + VERSION;
 var DATA_CACHE = "tw-data-" + VERSION;
 
@@ -19,6 +19,7 @@ var SHELL_FILES = [
   "./images/hero/taipei-101.jpg",
   "./app.js",
   "./places.js",
+  "./districts.js",
   "./vendor/qrcode-generator-1.4.4.js",
   "./config.js",
   "./manifest.webmanifest",

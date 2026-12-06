@@ -29,6 +29,7 @@ App 名稱：「下一站・台灣」，標語：「台灣那麼美，下一站�
 | `supabase/schema.sql` | 資料表 `tw_guides`、`tw_comments`、`tw_reports` 與存取規則 |
 | `supabase/functions/generate-tw-guide/index.ts` | 伺服器端函式：產生攻略、推薦地區 |
 | `places.js` | 縣市、地區下拉選單資料 |
+| `districts.js` | 出發地的地區選單：全台 368 個鄉鎮市區 |
 | `images/hero/` | 首頁輪播的台灣風景照片（維基共享資源，來源見頁尾） |
 | `vendor/qrcode-generator-1.4.4.js` | 產生「分享／轉移收藏」QR Code 的程式庫（MIT 授權） |
 | `tests/` | 自動測試 |
@@ -99,7 +100,7 @@ npm test
 | --- | --- |
 | `e2e.test.js` | 完整流程：推薦地區、產生攻略、地圖、收藏、留言、回報、安裝設定、離線開啟 |
 | `dropdowns.test.js` | 縣市、地區下拉選單與預算快選 |
-| `origin-transport.test.js` | 出發地、交通工具：表單、記住上次的選擇、攻略頁的查詢條件與導航連結 |
+| `origin-transport.test.js` | 出發地縣市與地區、交通工具：表單、記住上次的選擇、攻略頁的查詢條件與導航連結 |
 | `features.test.js` | 等待進度、分享／轉移收藏 |
 | `souvenirs.test.js` | 攻略頁的必買伴手禮卡片 |
 | `download-app.test.js` | 下載 App 按鈕與各平台的安裝說明 |
