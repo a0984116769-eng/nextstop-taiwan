@@ -70,14 +70,25 @@
         <form id="gen-form" novalidate>
           <div class="row">
             <div class="field">
-              <label for="g-origin-select">出發地 <span class="req">必填</span></label>
+              <label for="g-origin-select">出發地縣市 <span class="req">必填</span></label>
               <div class="input-icon select-wrap"><span aria-hidden="true">🏠</span>
                 <select id="g-origin-select"></select>
               </div>
               <div class="input-icon other-input" id="g-origin-other" hidden><span aria-hidden="true">✏️</span>
-                <input id="g-origin" name="origin" type="text" maxlength="50" required placeholder="輸入出發地，例如：竹北" aria-label="其他出發地">
+                <input id="g-origin" name="origin" type="text" maxlength="20" required placeholder="輸入出發地，例如：小琉球" aria-label="其他出發縣市">
               </div>
             </div>
+            <div class="field">
+              <label for="g-origin-area-select">出發地地區 <span class="req">可不填</span></label>
+              <div class="input-icon select-wrap"><span aria-hidden="true">📍</span>
+                <select id="g-origin-area-select"></select>
+              </div>
+              <div class="input-icon other-input" id="g-origin-area-other" hidden><span aria-hidden="true">✏️</span>
+                <input id="g-origin-area" name="origin_area" type="text" maxlength="29" placeholder="輸入地點，例如：高鐵新竹站" aria-label="其他出發地區">
+              </div>
+            </div>
+          </div>
+          <div class="row">
             <div class="field">
               <label for="g-country-select">目的地縣市 <span class="req">必填</span></label>
               <div class="input-icon select-wrap no-icon">
@@ -88,8 +99,6 @@
               </div>
               <div class="quick-picks" id="country-picks" aria-label="熱門縣市"></div>
             </div>
-          </div>
-          <div class="row">
             <div class="field">
               <label for="g-city-select">目的地地區 <span class="req">不指定會推薦 5 個地區</span></label>
               <div class="input-icon select-wrap"><span aria-hidden="true">📍</span>
@@ -99,6 +108,8 @@
                 <input id="g-city" name="area" type="text" maxlength="50" placeholder="輸入鄉鎮或景點，例如：大溪" aria-label="其他地區">
               </div>
             </div>
+          </div>
+          <div class="row">
             <div class="field">
               <label for="g-transport">交通工具 <span class="req">AI 依此安排往返與當地交通</span></label>
               <div class="input-icon select-wrap"><span aria-hidden="true">🚦</span>
@@ -113,8 +124,6 @@
                 </select>
               </div>
             </div>
-          </div>
-          <div class="row">
             <div class="field">
               <label for="g-days">天數 <span class="req">1～14 天</span></label>
               <div class="stepper">
@@ -125,6 +134,8 @@
                 <button type="button" class="step-btn" data-step="1" aria-label="天數加 1">＋</button>
               </div>
             </div>
+          </div>
+          <div class="row">
             <div class="field">
               <label for="g-budget">每人每天預算 <span class="req">新台幣，不含往返交通</span></label>
               <div class="input-icon"><span aria-hidden="true">💰</span>
@@ -338,6 +349,7 @@
 
   <script src="config.js"></script>
   <script src="places.js"></script>
+  <script src="districts.js"></script>
   <script src="vendor/qrcode-generator-1.4.4.js"></script>
   <script src="app.js"></script>
 </body>
