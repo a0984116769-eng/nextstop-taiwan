@@ -1,5 +1,5 @@
-"""「下一站」App 圖示：目的地圖釘＋地球＋紙飛機與虛線航線。
-用法：python3 icon2.py <輸出資料夾>
+"""「下一站・台灣」App 圖示：目的地圖釘＋台灣島（玉山紅點）、中央山脈稜線、日出與虛線路線。
+用法：python3 make-icons.py <輸出資料夾> [舊圖示（預覽比較用）]
 """
 import math
 import sys
@@ -80,6 +80,47 @@ def bezier(p0, p1, p2, p3, t):
             u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
 
 
+# 台灣本島輪廓（經度、緯度，順時針，從富貴角開始）；圖示用的簡化外形
+TAIWAN = [
+    (121.54, 25.30), (121.62, 25.27), (121.75, 25.15), (121.90, 25.12), (122.00, 25.01), (121.87, 24.85),
+    (121.84, 24.60), (121.80, 24.40), (121.70, 24.18), (121.62, 23.98), (121.55, 23.74), (121.48, 23.42),
+    (121.38, 23.12), (121.22, 22.86), (121.12, 22.72), (120.96, 22.46), (120.89, 22.25), (120.89, 21.97),
+    (120.84, 21.90), (120.75, 21.94), (120.70, 22.06), (120.62, 22.30), (120.57, 22.37), (120.44, 22.48),
+    (120.30, 22.58), (120.23, 22.72), (120.14, 22.95), (120.07, 23.12), (120.11, 23.40), (120.15, 23.62),
+    (120.26, 23.86), (120.41, 24.10), (120.56, 24.32), (120.71, 24.60), (120.90, 24.85), (121.05, 25.04),
+    (121.25, 25.12), (121.42, 25.18),
+]
+YUSHAN = (120.957, 23.470)
+
+
+def chaikin(pts, n=3):
+    """讓折線變圓滑（封閉多邊形）。"""
+    for _ in range(n):
+        out = []
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            out += [(0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]), (0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1])]
+        pts = out
+    return pts
+
+
+def taiwan_shape(cx, cy, height, tilt_deg=-8):
+    """回傳台灣輪廓與玉山位置（畫布座標），以 (cx, cy) 為中心、高度 height。"""
+    k = math.cos(math.radians(23.7))
+    raw = [((lon - 120.95) * k, -(lat - 23.6)) for lon, lat in TAIWAN]
+    ys = [p[1] for p in raw]
+    s = height / (max(ys) - min(ys))
+    a = math.radians(tilt_deg)
+    mx = (max(p[0] for p in raw) + min(p[0] for p in raw)) / 2
+    my = (max(ys) + min(ys)) / 2
+
+    def T(x, y):
+        x, y = (x - mx) * s, (y - my) * s
+        return (cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a))
+    outline = [T(*p) for p in chaikin(raw, 3)]
+    ys_ = T((YUSHAN[0] - 120.95) * k, -(YUSHAN[1] - 23.6))
+    return outline, ys_
+
+
 def draw(scale):
     """scale：內容占畫布的比例（maskable 圖示要留更多邊）。"""
     o = N * (1 - scale) / 2
@@ -100,37 +141,44 @@ def draw(scale):
     vign = ImageChops.invert(vign).point(lambda v: int(v * 0.28))
     paste_color(img, (3, 30, 45), vign)
 
-    # ---- 虛線航線（在圖釘後面的那一段先畫） ----
-    p0, p1, p2, p3 = P(150, 760), P(80, 380), P(520, 120), P(800, 250)
-    pts = [bezier(p0, p1, p2, p3, i / 400) for i in range(401)]
+    # ---- 中央山脈：底部兩層稜線 ----
+    for color, alpha, peaks in (((10, 84, 96), 0.55, [(0, 820), (120, 700), (230, 760), (360, 610), (470, 690), (600, 560), (720, 650), (840, 600), (1000, 700)]),
+                                ((6, 58, 72), 0.75, [(0, 900), (150, 800), (290, 850), (420, 760), (560, 830), (700, 740), (850, 810), (1000, 770)])):
+        ridge = Image.new('L', (N, N), 0)
+        ImageDraw.Draw(ridge).polygon([P(*q) for q in peaks] + [P(1000, 1100), P(0, 1100)], fill=255)
+        paste_color(img, color, ridge.filter(ImageFilter.GaussianBlur(L(3))).point(lambda v: int(v * alpha)))
+
+    # ---- 日出：右上角的太陽與光暈 ----
+    sx, sy = P(800, 215)
+    sr = L(95)
+    halo = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(halo).ellipse([sx - sr * 2.1, sy - sr * 2.1, sx + sr * 2.1, sy + sr * 2.1], fill=255)
+    paste_color(img, (255, 214, 140), halo.filter(ImageFilter.GaussianBlur(L(60))).point(lambda v: int(v * 0.45)))
+    sun = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(sun).ellipse([sx - sr, sy - sr, sx + sr, sy + sr], fill=255)
+    paste_image(img, linear_gradient((N, N), (255, 236, 170), (255, 170, 80), 90), sun)
+
+    # ---- 虛線路線：從左下沿著山繞到圖釘 ----
+    p0, p1, p2, p3 = P(110, 640), P(60, 330), P(260, 190), P(420, 260)
+    pts = [bezier(p0, p1, p2, p3, i / 300) for i in range(301)]
     trail = Image.new('L', (N, N), 0)
     td = ImageDraw.Draw(trail)
-    seg, gap, w = L(62), L(40), L(22)
+    seg, gap, w = L(50), L(34), L(20)
     acc, on, start = 0.0, True, pts[0]
-    for a, b in zip(pts, pts[1:]):
-        acc += math.dist(a, b)
+    for a_, b_ in zip(pts, pts[1:]):
+        acc += math.dist(a_, b_)
         if on and acc >= seg:
-            td.line([start, b], fill=255, width=int(w))
-            for q in (start, b):
+            td.line([start, b_], fill=255, width=int(w))
+            for q in (start, b_):
                 td.ellipse([q[0] - w / 2, q[1] - w / 2, q[0] + w / 2, q[1] + w / 2], fill=255)
             on, acc = False, 0.0
         elif not on and acc >= gap:
-            on, acc, start = True, 0.0, b
-    # 航線從左下淡入
-    fade = Image.new('L', (N, N), 0)
-    fpx = fade.load()
-    for y in range(0, N, 4):
-        for x in range(0, N, 4):
-            v = min(255, max(60, int(255 * (1 - (y - P(0, 300)[1]) / (P(0, 800)[1] - P(0, 300)[1]) * 0.7))))
-            for yy in range(y, min(y + 4, N)):
-                for xx in range(x, min(x + 4, N)):
-                    fpx[xx, yy] = v
-    trail = ImageChops.multiply(trail, fade).point(lambda v: int(v * 0.85))
-    paste_color(img, (255, 255, 255), trail)
+            on, acc, start = True, 0.0, b_
+    paste_color(img, (255, 255, 255), trail.point(lambda v: int(v * 0.8)))
 
     # ---- 目的地圖釘 ----
-    cx, cy = P(470, 470)
-    R = L(235)
+    cx, cy = P(520, 450)
+    R = L(245)
     pin = teardrop_mask(cx, cy, R)
     img.alpha_composite(Image.merge('RGBA', (*[Image.new('L', (N, N), 0)] * 3,
                                               soft_shadow(pin, (int(L(18)), int(L(30))), L(28), 0.45))))
@@ -148,61 +196,28 @@ def draw(scale):
     paste_color(img, (120, 20, 30), shade)
 
     # 白色圓盤＋地球
-    r = R * 0.6
+    r = R * 0.68
     disc = Image.new('L', (N, N), 0)
     ImageDraw.Draw(disc).ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
     img.alpha_composite(Image.merge('RGBA', (*[Image.new('L', (N, N), 0)] * 3,
                                               soft_shadow(disc, (0, int(L(6))), L(10), 0.35))))
     paste_color(img, (255, 255, 255), disc)
-    gr = r * 0.74
-    globe = Image.new('L', (N, N), 0)
-    gd = ImageDraw.Draw(globe)
-    lw = int(L(13))
-    gd.ellipse([cx - gr, cy - gr, cx + gr, cy + gr], outline=255, width=lw)
-    gd.ellipse([cx - gr * 0.42, cy - gr, cx + gr * 0.42, cy + gr], outline=255, width=lw)
-    gd.line([cx - gr, cy, cx + gr, cy], fill=255, width=lw)
-    for f in (-0.52, 0.52):
-        yy = cy + gr * f
-        half = gr * math.sqrt(1 - f * f)
-        gd.line([cx - half, yy, cx + half, yy], fill=255, width=lw)
-    clip = Image.new('L', (N, N), 0)
-    ImageDraw.Draw(clip).ellipse([cx - gr - lw, cy - gr - lw, cx + gr + lw, cy + gr + lw], fill=255)
-    globe = ImageChops.multiply(globe, clip)
-    globe_fill = linear_gradient((N, N), (14, 165, 183), (8, 92, 120), 90)
-    paste_image(img, globe_fill, globe)
-
-    # ---- 虛線航線（圖釘前面那一段，接到紙飛機） ----
-    q0, q1, q2, q3 = P(640, 300), P(700, 260), P(760, 240), P(800, 250)
-    # 這段已含在上面的曲線裡，這裡只補一小段實線光暈讓飛機像剛飛過
-    halo = Image.new('L', (N, N), 0)
-    ImageDraw.Draw(halo).line([bezier(q0, q1, q2, q3, t / 20) for t in range(21)], fill=255, width=int(L(10)))
-    paste_color(img, (255, 255, 255), halo.filter(ImageFilter.GaussianBlur(L(6))).point(lambda v: int(v * 0.35)))
-
-    # ---- 紙飛機 ----
-    px_, py_, s = P(805, 235)[0], P(805, 235)[1], L(150)
-    ang = math.radians(-28)
-
-    def T(x, y):
-        return (px_ + s * (x * math.cos(ang) - y * math.sin(ang)),
-                py_ + s * (x * math.sin(ang) + y * math.cos(ang)))
-
-    nose, back_top, fold, back_bot, keel = T(1.0, 0), T(-0.95, -0.62), T(-0.35, 0.06), T(-0.62, 0.62), T(-0.2, 0.32)
-    plane_all = Image.new('L', (N, N), 0)
-    ImageDraw.Draw(plane_all).polygon([nose, back_top, fold, back_bot], fill=255)
-    img.alpha_composite(Image.merge('RGBA', (*[Image.new('L', (N, N), 0)] * 3,
-                                              soft_shadow(plane_all, (int(L(10)), int(L(18))), L(14), 0.4))))
+    # 台灣島：綠色漸層，玉山位置一個紅點
+    outline, peak = taiwan_shape(cx, cy + r * 0.02, r * 1.72, tilt_deg=-12)
+    isle = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(isle).polygon(outline, fill=255)
+    paste_image(img, linear_gradient((N, N), (52, 199, 120), (10, 125, 110), 75), isle)
+    rx, ry = peak
+    dot = r * 0.085
     d = ImageDraw.Draw(img)
-    d.polygon([nose, back_top, fold], fill=(255, 255, 255, 255))           # 上翼
-    d.polygon([nose, fold, back_bot], fill=(214, 232, 240, 255))           # 下翼（陰影面）
-    d.polygon([nose, fold, keel], fill=(176, 206, 220, 255))               # 機腹摺痕
+    d.ellipse([rx - dot * 1.45, ry - dot * 1.45, rx + dot * 1.45, ry + dot * 1.45], fill=(255, 255, 255, 255))
+    d.ellipse([rx - dot, ry - dot, rx + dot, ry + dot], fill=(232, 62, 62, 255))
 
     # ---- 兩顆小星光 ----
-    for (sx, sy, sr) in ((P(215, 215), None, L(26)), (P(850, 560), None, L(18))):
-        x0, y0 = sx
+    for (sx2, sy2), sr2 in ((P(170, 170), L(24)), (P(905, 520), L(17))):
         star = Image.new('L', (N, N), 0)
-        sd = ImageDraw.Draw(star)
-        sd.polygon([(x0, y0 - sr), (x0 + sr * 0.22, y0 - sr * 0.22), (x0 + sr, y0), (x0 + sr * 0.22, y0 + sr * 0.22),
-                    (x0, y0 + sr), (x0 - sr * 0.22, y0 + sr * 0.22), (x0 - sr, y0), (x0 - sr * 0.22, y0 - sr * 0.22)], fill=255)
+        ImageDraw.Draw(star).polygon([(sx2, sy2 - sr2), (sx2 + sr2 * 0.22, sy2 - sr2 * 0.22), (sx2 + sr2, sy2), (sx2 + sr2 * 0.22, sy2 + sr2 * 0.22),
+                    (sx2, sy2 + sr2), (sx2 - sr2 * 0.22, sy2 + sr2 * 0.22), (sx2 - sr2, sy2), (sx2 - sr2 * 0.22, sy2 - sr2 * 0.22)], fill=255)
         paste_color(img, (255, 255, 255), star.point(lambda v: int(v * 0.9)))
     return img
 
