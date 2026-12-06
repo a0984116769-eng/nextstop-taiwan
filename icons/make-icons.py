@@ -1,4 +1,4 @@
-"""「下一站・台灣」App 圖示：目的地圖釘＋台灣島（玉山紅點）、中央山脈稜線、日出與虛線路線。
+"""「下一站・台灣」App 圖示：目的地圖釘＋台灣島（玉山紅點）、玉山雪峰與中央山脈、台北 101、梅花、日出與虛線路線。
 用法：python3 make-icons.py <輸出資料夾> [舊圖示（預覽比較用）]
 """
 import math
@@ -148,6 +148,43 @@ def draw(scale):
         ImageDraw.Draw(ridge).polygon([P(*q) for q in peaks] + [P(1000, 1100), P(0, 1100)], fill=255)
         paste_color(img, color, ridge.filter(ImageFilter.GaussianBlur(L(3))).point(lambda v: int(v * alpha)))
 
+    # ---- 玉山：左側最高的山峰，峰頂積雪 ----
+    peak_pts = [P(0, 760), P(120, 640), P(205, 470), P(250, 500), P(290, 455), P(400, 640), P(520, 760), P(520, 1100), P(0, 1100)]
+    ys_mask = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(ys_mask).polygon(peak_pts, fill=255)
+    paste_image(img, linear_gradient((N, N), (22, 110, 120), (8, 62, 76), 90), ys_mask)
+    snow = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(snow).polygon([P(160, 545), P(205, 470), P(250, 500), P(290, 455), P(335, 535), P(305, 520), P(280, 548),
+                                  P(250, 525), P(222, 555), P(190, 530)], fill=255)
+    paste_color(img, (240, 250, 252), ImageChops.multiply(snow, ys_mask).filter(ImageFilter.GaussianBlur(L(1.5))))
+    # 前景再壓一層稜線，讓玉山像在中央山脈後方
+    front = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(front).polygon([P(0, 900), P(150, 820), P(300, 870), P(450, 800), P(600, 860), P(760, 790), P(900, 850), P(1000, 820), P(1000, 1100), P(0, 1100)], fill=255)
+    paste_color(img, (5, 48, 60), front.filter(ImageFilter.GaussianBlur(L(2))).point(lambda v: int(v * 0.9)))
+
+    # ---- 台北 101：右下角的剪影（8 節往上外擴的塔身＋尖塔） ----
+    tx, base_y = 860, 860
+    t101 = Image.new('L', (N, N), 0)
+    t1d = ImageDraw.Draw(t101)
+    t1d.polygon([P(tx - 42, base_y), P(tx + 42, base_y), P(tx + 32, base_y - 120), P(tx - 32, base_y - 120)], fill=255)  # 底座
+    y = base_y - 120
+    for _ in range(8):  # 八節竹節造型：每節下窄上寬
+        t1d.polygon([P(tx - 26, y), P(tx + 26, y), P(tx + 36, y - 40), P(tx - 36, y - 40)], fill=255)
+        y -= 40
+    t1d.polygon([P(tx - 20, y), P(tx + 20, y), P(tx + 12, y - 34), P(tx - 12, y - 34)], fill=255)  # 塔頂
+    y -= 34
+    t1d.rectangle([P(tx - 4, y - 70), P(tx + 4, y)], fill=255)  # 尖塔
+    img.alpha_composite(Image.merge('RGBA', (*[Image.new('L', (N, N), 0)] * 3, soft_shadow(t101, (0, 0), L(10), 0.25))))
+    paste_image(img, linear_gradient((N, N), (190, 232, 240), (120, 186, 204), 90), t101)
+    # 塔身窗帶：每節一條細線
+    bands = Image.new('L', (N, N), 0)
+    bd = ImageDraw.Draw(bands)
+    y = base_y - 120
+    for _ in range(8):
+        bd.line([P(tx - 30, y - 22), P(tx + 30, y - 22)], fill=255, width=max(1, int(L(4))))
+        y -= 40
+    paste_color(img, (70, 140, 160), ImageChops.multiply(bands, t101).point(lambda v: int(v * 0.7)))
+
     # ---- 日出：右上角的太陽與光暈 ----
     sx, sy = P(800, 215)
     sr = L(95)
@@ -213,12 +250,25 @@ def draw(scale):
     d.ellipse([rx - dot * 1.45, ry - dot * 1.45, rx + dot * 1.45, ry + dot * 1.45], fill=(255, 255, 255, 255))
     d.ellipse([rx - dot, ry - dot, rx + dot, ry + dot], fill=(232, 62, 62, 255))
 
-    # ---- 兩顆小星光 ----
-    for (sx2, sy2), sr2 in ((P(170, 170), L(24)), (P(905, 520), L(17))):
-        star = Image.new('L', (N, N), 0)
-        ImageDraw.Draw(star).polygon([(sx2, sy2 - sr2), (sx2 + sr2 * 0.22, sy2 - sr2 * 0.22), (sx2 + sr2, sy2), (sx2 + sr2 * 0.22, sy2 + sr2 * 0.22),
-                    (sx2, sy2 + sr2), (sx2 - sr2 * 0.22, sy2 + sr2 * 0.22), (sx2 - sr2, sy2), (sx2 - sr2 * 0.22, sy2 - sr2 * 0.22)], fill=255)
-        paste_color(img, (255, 255, 255), star.point(lambda v: int(v * 0.9)))
+    # ---- 梅花（國花）：左上、左下各一朵 ----
+    for (bx, by), br, rot in ((P(165, 175), L(52), 18), (P(390, 935), L(40), -10)):
+        flower = Image.new('L', (N, N), 0)
+        fd = ImageDraw.Draw(flower)
+        for k in range(5):
+            a_ = math.radians(rot - 90 + k * 72)
+            px2, py2 = bx + br * 0.55 * math.cos(a_), by + br * 0.55 * math.sin(a_)
+            pr = br * 0.5
+            fd.ellipse([px2 - pr, py2 - pr, px2 + pr, py2 + pr], fill=255)
+        img.alpha_composite(Image.merge('RGBA', (*[Image.new('L', (N, N), 0)] * 3, soft_shadow(flower, (0, int(L(5))), L(6), 0.3))))
+        paste_image(img, linear_gradient((N, N), (255, 236, 242), (247, 168, 196), 90), flower)
+        fd2 = ImageDraw.Draw(img)
+        cr = br * 0.2
+        fd2.ellipse([bx - cr, by - cr, bx + cr, by + cr], fill=(236, 92, 140, 255))
+        for k in range(5):  # 花蕊
+            a_ = math.radians(rot - 54 + k * 72)
+            qx, qy = bx + br * 0.33 * math.cos(a_), by + br * 0.33 * math.sin(a_)
+            dr = br * 0.07
+            fd2.ellipse([qx - dr, qy - dr, qx + dr, qy + dr], fill=(255, 196, 72, 255))
     return img
 
 
