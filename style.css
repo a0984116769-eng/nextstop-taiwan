@@ -204,7 +204,7 @@ main { position: relative; z-index: 2; margin-top: -40px; }
 /* ---- 表單 ---- */
 .field { margin: 0 0 14px; min-width: 0; }
 fieldset.field { border: 0; padding: 0; }
-label, legend, .field > .label { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; }
+label, legend { display: block; font-weight: 600; margin-bottom: 6px; padding: 0; }
 .req { font-size: 0.75rem; font-weight: 500; color: var(--muted); margin-left: 4px; }
 
 /* 字級 16px 以上，避免 iPhone 點輸入框時自動放大畫面 */
@@ -344,9 +344,6 @@ main > .message { margin: 0 0 16px; box-shadow: var(--shadow); }
   border-radius: 14px;
   font-size: 0.98rem;
 }
-/* 交通工具：小螢幕 2 欄、寬螢幕 3 欄，不用左右滑 */
-.transport-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; overflow: visible; margin-top: 0; }
-.transport-picks button { min-height: 42px; border-radius: 14px; font-size: 0.94rem; }
 .stepper { display: flex; align-items: center; gap: 8px; }
 .stepper .input-icon > input { text-align: center; padding-right: 14px; }
 .step-btn {

@@ -100,16 +100,17 @@
               </div>
             </div>
             <div class="field">
-              <span class="label" id="transport-label">交通工具 <span class="req">AI 依此安排往返與當地交通</span></span>
-              <input id="g-transport" name="transport" type="hidden" value="不指定">
-              <div class="quick-picks transport-picks" id="transport-picks" role="group" aria-labelledby="transport-label">
-                <button type="button" data-transport="不指定">🤔 不指定</button>
-                <button type="button" data-transport="高鐵">🚄 高鐵</button>
-                <button type="button" data-transport="台鐵">🚆 台鐵</button>
-                <button type="button" data-transport="客運">🚌 客運</button>
-                <button type="button" data-transport="自行開車">🚗 自行開車</button>
-                <button type="button" data-transport="騎機車">🛵 騎機車</button>
-                <button type="button" data-transport="飛機／船">✈️ 飛機／船</button>
+              <label for="g-transport">交通工具 <span class="req">AI 依此安排往返與當地交通</span></label>
+              <div class="input-icon select-wrap"><span aria-hidden="true">🚦</span>
+                <select id="g-transport" name="transport">
+                  <option value="不指定" selected>不指定（AI 推薦最方便的）</option>
+                  <option value="高鐵">高鐵</option>
+                  <option value="台鐵">台鐵</option>
+                  <option value="客運">客運</option>
+                  <option value="自行開車">自行開車</option>
+                  <option value="騎機車">騎機車</option>
+                  <option value="飛機／船">飛機／船（離島）</option>
+                </select>
               </div>
             </div>
           </div>

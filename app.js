@@ -409,12 +409,6 @@
     originOther.hidden = v !== OTHER;
     if (v === OTHER) F_ORIGIN.focus();
   });
-  Array.prototype.forEach.call(document.querySelectorAll("#transport-picks button"), function (b) {
-    b.addEventListener("click", function () {
-      F_TRANSPORT.value = b.dataset.transport;
-      syncPicks();
-    });
-  });
   citySelect.addEventListener("change", function () {
     var v = citySelect.value;
     F_AREA.value = v === OTHER ? "" : v;
@@ -462,9 +456,6 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll("#budget-picks button"), function (b) {
       b.setAttribute("aria-pressed", b.dataset.budget === String(genForm.elements.budget.value) ? "true" : "false");
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("#transport-picks button"), function (b) {
-      b.setAttribute("aria-pressed", b.dataset.transport === F_TRANSPORT.value ? "true" : "false");
     });
     var days = parseInt(genForm.elements.days.value, 10);
     document.querySelector('.step-btn[data-step="-1"]').disabled = days <= 1;

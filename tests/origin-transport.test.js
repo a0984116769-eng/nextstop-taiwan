@@ -32,21 +32,18 @@ const ok = h.ok;
     await pg.waitForSelector('#g-origin-select option', { state: 'attached' });
 
     // 欄位順序與預設值
-    const labels = await pg.$$eval('#gen-form .field > label, #gen-form .field > .label', (l) => l.map((x) => x.firstChild.textContent.trim()));
+    const labels = await pg.$$eval('#gen-form .field > label', (l) => l.map((x) => x.firstChild.textContent.trim()));
     ok(labels.slice(0, 4).join('、') === '出發地、目的地縣市、目的地地區、交通工具', name + '：欄位依序是出發地、目的地、交通工具（' + labels.join('、') + '）');
     ok((await pg.$eval('#g-origin-select', (s) => s.value)) === '臺北市' && (await pg.inputValue('#g-origin')) === '臺北市', name + '：出發地預設臺北市');
     ok((await pg.$$eval('#g-origin-select optgroup option', (o) => o.length)) === 22, name + '：出發地列出 22 個縣市');
-    const modes = await pg.$$eval('#transport-picks button', (l) => l.map((x) => x.dataset.transport));
+    const modes = await pg.$$eval('#g-transport option', (l) => l.map((x) => x.value));
     ok(modes.join('、') === '不指定、高鐵、台鐵、客運、自行開車、騎機車、飛機／船', name + '：交通工具 7 種（' + modes.join('、') + '）');
-    ok((await pg.getAttribute('#transport-picks button[data-transport="不指定"]', 'aria-pressed')) === 'true', name + '：交通工具預設「不指定」');
-    const tpWide = await pg.$eval('#transport-picks', (e) => e.scrollWidth <= e.clientWidth + 1);
-    ok(tpWide, name + '：交通工具按鈕不用左右滑就看得到');
+    ok((await pg.inputValue('#g-transport')) === '不指定', name + '：交通工具預設「不指定」');
+    ok((await pg.$eval('#g-transport', (e) => e.tagName)) === 'SELECT' && !(await pg.$('#transport-picks')), name + '：交通工具是下拉選單，不是按鈕');
 
     // 選出發地、交通工具 → 送出
     await pg.selectOption('#g-origin-select', '臺中市');
-    await pg.click('#transport-picks button[data-transport="高鐵"]');
-    ok((await pg.getAttribute('#transport-picks button[data-transport="高鐵"]', 'aria-pressed')) === 'true' &&
-      (await pg.getAttribute('#transport-picks button[data-transport="不指定"]', 'aria-pressed')) === 'false', name + '：點「高鐵」只有它亮起');
+    await pg.selectOption('#g-transport', '高鐵');
     await pg.selectOption('#g-country-select', '花蓮縣');
     await pg.locator('#gen-form').screenshot({ path: S + '/ot-form-' + name + '.png' });
     await pg.click('#gen-btn');
@@ -66,7 +63,7 @@ const ok = h.ok;
     ok((await pg.textContent('#gen-message')).includes('出發地') && (await pg.getAttribute('#g-origin-select', 'aria-invalid')) === 'true', name + '：出發地空白時提醒並標紅框');
     const n = calls.length;
     await pg.fill('#g-origin', '竹北');
-    await pg.click('#transport-picks button[data-transport="自行開車"]');
+    await pg.selectOption('#g-transport', '自行開車');
     await pg.selectOption('#g-city-select', '鯉魚潭');
     await pg.click('#gen-btn');
     await pg.waitForFunction((k) => document.querySelector('#gen-message').textContent.includes('失敗') && !document.querySelector('#gen-btn').disabled, n);
@@ -76,11 +73,11 @@ const ok = h.ok;
     await pg.reload();
     await pg.waitForSelector('#g-origin-select option', { state: 'attached' });
     ok((await pg.inputValue('#g-origin')) === '竹北' && (await pg.isVisible('#g-origin')) &&
-      (await pg.getAttribute('#transport-picks button[data-transport="自行開車"]', 'aria-pressed')) === 'true', name + '：重新打開記得上次的出發地（竹北）與交通工具（自行開車）');
+      (await pg.inputValue('#g-transport')) === '自行開車', name + '：重新打開記得上次的出發地（竹北）與交通工具（自行開車）');
     await pg.evaluate(() => localStorage.setItem('tw-guide-last-trip', '{"origin":"<b>x</b>'.padEnd(80, 'x') + '","transport":"火箭"}'));
     await pg.reload();
     await pg.waitForSelector('#g-origin-select option', { state: 'attached' });
-    ok((await pg.inputValue('#g-origin')) === '臺北市' && (await pg.getAttribute('#transport-picks button[data-transport="不指定"]', 'aria-pressed')) === 'true', name + '：儲存的資料不正確時回到預設');
+    ok((await pg.inputValue('#g-origin')) === '臺北市' && (await pg.inputValue('#g-transport')) === '不指定', name + '：儲存的資料不正確時回到預設');
 
     // 攻略頁：查詢條件與導航連結
     await pg.goto(base + '#/guide/' + h.IDS.HUALIEN);
