@@ -84,8 +84,9 @@ ok(st === 400 && log.tavily.length === 0, '台灣版沒有翻譯功能：翻譯�
 // 5. 重新產生
 oldRow = { req_county: '臺南市', req_area: '安平', req_days: 3, req_budget_twd: 2500, compiled_on: days(40) };
 [st, b] = await call({ regenerate_id: ID });
-ok(st === 200 && b.regenerated === true && log.db.join() === 'GET tw_guides?id=eq.' + ID + '&select=req_county,req_area,req_days,req_budget_twd,compiled_on,PATCH tw_guides?id=eq.' + ID + '&select=id', '超過 30 天：讀 tw_guides，用 PATCH 更新同一篇');
+ok(st === 200 && b.regenerated === true && log.db.join() === 'GET tw_guides?id=eq.' + ID + '&select=req_origin,req_transport,req_county,req_area,req_days,req_budget_twd,compiled_on,PATCH tw_guides?id=eq.' + ID + '&select=id', '超過 30 天：讀 tw_guides，用 PATCH 更新同一篇');
 ok(log.prompt.includes('目的地：臺南市的安平') && log.prompt.includes('天數：3 天') && log.prompt.includes('2500'), '用當初的條件（臺南市安平 3 天 2500）重新產生');
+ok(log.prompt.includes('從台北、台中、高雄') && !log.prompt.includes('出發地：') && log.row.req_origin === null && log.row.req_transport === null, '舊攻略沒有出發地：照舊寫從台北、台中、高雄出發，出發地欄位維持空值');
 
 oldRow.compiled_on = days(10);
 [st, b] = await call({ regenerate_id: ID });
@@ -94,6 +95,10 @@ ok(st === 409 && log.tavily.length === 0 && !log.db.some((x) => x.startsWith('PA
 oldRow.compiled_on = days(40); oldRow.req_area = null;
 [st, b] = await call({ regenerate_id: ID });
 ok(st === 200 && !b.mode && log.db.some((x) => x.startsWith('PATCH')), '舊攻略沒有地區：一樣產生完整攻略，不會變成推薦模式');
+
+oldRow.req_origin = '臺中市'; oldRow.req_transport = '客運';
+[st, b] = await call({ regenerate_id: ID });
+ok(log.prompt.includes('出發地：臺中市') && log.prompt.includes('以客運為主') && log.row.req_origin === '臺中市' && log.row.req_transport === '客運', '有出發地的攻略：重新產生時沿用當初的出發地與交通工具');
 
 oldRow = null;
 [st, b] = await call({ regenerate_id: ID });
@@ -190,5 +195,35 @@ ok(st === 200 && b.web_verified === false && log.tavily.length === 0, '沒有搜
   ok(st2 === 502 && /格式不正確/.test(b2.error) && models.length === 4, '每個模型都回傳壞掉的內容時，試完 4 個模型後回報格式錯誤');
   globalThis.fetch = realFetch;
 }
+
+// 6. 出發地與交通工具
+const trip = (origin, transport, more = {}) => call({ ...NEW, origin, transport, ...more });
+[st, b] = await trip('臺中市', '高鐵');
+ok(st === 200 && log.prompt.includes('出發地：臺中市') && log.prompt.includes('交通工具：高鐵'), '高鐵：AI 指示寫出發地與交通工具');
+ok(log.prompt.includes('以高鐵為主') && log.prompt.includes('替代方式') && !log.prompt.includes('從台北、台中、高雄'), '高鐵：怎麼到這裡只寫從出發地搭高鐵，到不了時建議替代方式');
+ok(log.prompt.includes('"getting_there": "從臺中市怎麼到這裡"') && log.prompt.includes('大眾運輸'), '高鐵：當地交通以大眾運輸為主');
+ok(log.tavily.some((q) => q.startsWith('臺中市 到 花蓮縣 太魯閣 高鐵')), '高鐵：搜尋「出發地 到 目的地 交通工具」：' + log.tavily[3]);
+ok(log.row.req_origin === '臺中市' && log.row.req_transport === '高鐵', '寫入出發地與交通工具');
+
+[st, b] = await trip('臺北市', '自行開車');
+ok(log.prompt.includes('以自行開車為主') && log.prompt.includes('國道') && log.prompt.includes('停車') && log.prompt.includes('都以開車為主'), '自行開車：路線、過路費、停車，當地也以開車移動');
+[st, b] = await trip('臺北市', '騎機車');
+ok(log.prompt.includes('機車不能上國道') && log.prompt.includes('都以騎機車為主'), '騎機車：提醒不能上國道，當地以騎機車移動');
+[st, b] = await trip('高雄市', '飛機／船', { county: '澎湖縣', area: '馬公' });
+ok(log.prompt.includes('以飛機或船為主') && log.prompt.includes('機場或港口'), '飛機／船：寫機場或港口、航班或船班');
+[st, b] = await trip('臺北市', '不指定');
+ok(log.prompt.includes('交通工具：不指定（請推薦最方便的方式）') && log.prompt.includes('推薦最方便的一種'), '不指定：比較各種方式，推薦最方便的');
+[st, b] = await trip('臺北市', '火箭');
+ok(st === 200 && log.row.req_transport === '不指定', '不認得的交通工具當作「不指定」');
+[st, b] = await trip('x'.repeat(51), '台鐵');
+ok(st === 400 && b.error.includes('出發地'), '出發地超過 50 字：400');
+[st, b] = await call({ ...NEW, origin: '臺北市' });
+ok(st === 200 && log.row.req_transport === '不指定', '有出發地、沒傳交通工具：記成「不指定」');
+
+[st, b] = await trip('臺中市', '高鐵', { area: '' });
+ok(b.mode === 'suggest' && b.origin === '臺中市' && b.transport === '高鐵', '推薦地區：回傳出發地與交通工具，給網頁帶回表單');
+ok(log.prompt.includes('出發地：臺中市') && log.prompt.includes('考慮從臺中市出發、搭高鐵是否方便抵達'), '推薦地區：考慮從出發地搭這種交通工具方不方便');
+[st, b] = await trip('臺中市', '自行開車', { area: '' });
+ok(log.prompt.includes('考慮從臺中市出發、自行開車是否方便抵達'), '推薦地區：自行開車的說法');
 
 h.finish();

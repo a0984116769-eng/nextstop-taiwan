@@ -8,7 +8,7 @@
 //
 // 修改網頁檔案後，請把 VERSION 加 1，讓使用者拿到新版。
 
-var VERSION = "v2";
+var VERSION = "v3";
 var SHELL_CACHE = "tw-shell-" + VERSION;
 var DATA_CACHE = "tw-data-" + VERSION;
 

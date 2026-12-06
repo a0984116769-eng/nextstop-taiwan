@@ -70,7 +70,16 @@
         <form id="gen-form" novalidate>
           <div class="row">
             <div class="field">
-              <label for="g-country-select">縣市 <span class="req">必填</span></label>
+              <label for="g-origin-select">出發地 <span class="req">必填</span></label>
+              <div class="input-icon select-wrap"><span aria-hidden="true">🏠</span>
+                <select id="g-origin-select"></select>
+              </div>
+              <div class="input-icon other-input" id="g-origin-other" hidden><span aria-hidden="true">✏️</span>
+                <input id="g-origin" name="origin" type="text" maxlength="50" required placeholder="輸入出發地，例如：竹北" aria-label="其他出發地">
+              </div>
+            </div>
+            <div class="field">
+              <label for="g-country-select">目的地縣市 <span class="req">必填</span></label>
               <div class="input-icon select-wrap no-icon">
                 <select id="g-country-select"></select>
               </div>
@@ -79,13 +88,29 @@
               </div>
               <div class="quick-picks" id="country-picks" aria-label="熱門縣市"></div>
             </div>
+          </div>
+          <div class="row">
             <div class="field">
-              <label for="g-city-select">地區 <span class="req">不指定會推薦 5 個地區</span></label>
+              <label for="g-city-select">目的地地區 <span class="req">不指定會推薦 5 個地區</span></label>
               <div class="input-icon select-wrap"><span aria-hidden="true">📍</span>
                 <select id="g-city-select"></select>
               </div>
               <div class="input-icon other-input" id="g-city-other" hidden><span aria-hidden="true">✏️</span>
                 <input id="g-city" name="area" type="text" maxlength="50" placeholder="輸入鄉鎮或景點，例如：大溪" aria-label="其他地區">
+              </div>
+            </div>
+            <div class="field">
+              <label for="g-transport">交通工具 <span class="req">AI 依此安排往返與當地交通</span></label>
+              <div class="input-icon select-wrap"><span aria-hidden="true">🚦</span>
+                <select id="g-transport" name="transport">
+                  <option value="不指定" selected>不指定（AI 推薦最方便的）</option>
+                  <option value="高鐵">高鐵</option>
+                  <option value="台鐵">台鐵</option>
+                  <option value="客運">客運</option>
+                  <option value="自行開車">自行開車</option>
+                  <option value="騎機車">騎機車</option>
+                  <option value="飛機／船">飛機／船（離島）</option>
+                </select>
               </div>
             </div>
           </div>

@@ -60,7 +60,7 @@ const suggestBody = h.suggestBody();
   await pg.waitForSelector('#suggest-card:not([hidden])');
   const cities = await pg.$$eval('.suggest-city', (l) => l.map((x) => x.textContent));
   ok(cities.length === 5, '推薦 5 個地區：' + cities.join('、'));
-  ok(JSON.stringify(fnCalls[0]) === JSON.stringify({ county: '花蓮縣', area: '', days: 2, budget: 2000 }), '只填縣市時送出的資料正確');
+  ok(JSON.stringify(fnCalls[0]) === JSON.stringify({ origin: '臺北市', transport: '不指定', county: '花蓮縣', area: '', days: 2, budget: 2000 }), '只填縣市時送出的資料正確');
 
   // 選太魯閣 → 完整攻略
   const idx = cities.indexOf('太魯閣');

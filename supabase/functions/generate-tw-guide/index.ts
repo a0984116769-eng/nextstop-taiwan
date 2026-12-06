@@ -8,7 +8,8 @@
 // 也可以重新產生既有的攻略（{ "regenerate_id": "<攻略編號>" }），網址不變；
 // 同一篇 30 天內只能重新產生一次，給自動更新的排程使用。
 //
-// 輸入：{ "county": "花蓮縣", "area": "太魯閣", "days": 2, "budget": 2000 }
+// 輸入：{ "origin": "臺北市", "transport": "台鐵", "county": "花蓮縣", "area": "太魯閣", "days": 2, "budget": 2000 }
+// origin（出發地）可不填（舊攻略重新產生時沒有），transport（交通工具）不填或不認得時當作「不指定」。
 // 只填縣市、沒有填地區時，先推薦 5 個地區（不存進資料表）。
 //
 // 這個函式在 Supabase Edge Function（伺服器端）執行。
@@ -37,20 +38,84 @@ function json(body: unknown, status = 200): Response {
 }
 
 // ---- 輸入檢查 ----
-type Input = { county: string; area: string | null; days: number; budget: number };
+type Input = {
+  origin: string | null;
+  transport: Transport;
+  county: string;
+  area: string | null;
+  days: number;
+  budget: number;
+};
+
+// 可選的交通工具（與網頁、資料表的 CHECK 相同）
+const TRANSPORTS = ["不指定", "高鐵", "台鐵", "客運", "自行開車", "騎機車", "飛機／船"] as const;
+type Transport = typeof TRANSPORTS[number];
+const DRIVE: Transport[] = ["自行開車", "騎機車"];
 
 function readInput(raw: unknown): Input | string {
   if (!raw || typeof raw !== "object") return "資料格式錯誤";
   const r = raw as Record<string, unknown>;
+  const origin = typeof r.origin === "string" ? r.origin.trim() : "";
+  const transport = (TRANSPORTS as readonly string[]).includes(r.transport as string) ? r.transport as Transport : "不指定";
   const county = typeof r.county === "string" ? r.county.trim() : "";
   const area = typeof r.area === "string" ? r.area.trim() : "";
   const days = Number(r.days);
   const budget = Number(r.budget);
+  if (origin.length > 50) return "出發地最多 50 字";
   if (county.length < 1 || county.length > 50) return "請填寫縣市（最多 50 字）";
   if (area.length > 50) return "地區最多 50 字";
   if (!Number.isInteger(days) || days < 1 || days > 14) return "天數必須是 1～14 的整數";
   if (!Number.isInteger(budget) || budget < 0 || budget > 1000000) return "預算必須是 0～1,000,000 的整數";
-  return { county, area: area || null, days, budget };
+  return { origin: origin || null, transport, county, area: area || null, days, budget };
+}
+
+// ---- 出發地與交通工具 ----
+function tripLines(i: Input): string[] {
+  if (!i.origin) return [];
+  return [`出發地：${i.origin}`, `交通工具：${i.transport === "不指定" ? "不指定（請推薦最方便的方式）" : i.transport}`];
+}
+
+// 「、搭高鐵」「、自行開車」這類說法；不指定時不寫
+function howGo(t: Transport): string {
+  if (t === "不指定") return "";
+  if (t === "飛機／船") return "、搭飛機或船";
+  if (DRIVE.includes(t)) return "、" + t;
+  return "、搭" + t;
+}
+
+// 「怎麼到這裡」的寫法：依出發地與交通工具
+function gettingThereRule(i: Input): string {
+  const o = i.origin;
+  if (!o) return "- 怎麼到這裡（getting_there）：分別說明從台北、台中、高雄出發，搭高鐵、台鐵、客運或自行開車到這裡的方式、大約時間與費用；離島要寫船班或航班。";
+  const head = `- 怎麼到這裡（getting_there）：說明從${o}出發到這裡的方式。`;
+  const tail = "如果出發地就在目的地附近，簡短說明即可。";
+  switch (i.transport) {
+    case "高鐵":
+    case "台鐵":
+    case "客運":
+      return head + `以${i.transport}為主：在${o}的哪一站上車、在哪一站下車、大約車程與票價、班次多不多，以及下車後怎麼接駁到目的地。` +
+        `如果${i.transport}到不了或很不方便，要說明原因並建議最接近的替代方式（例如高鐵轉台鐵或客運）。` + tail;
+    case "自行開車":
+      return head + "以自行開車為主：建議路線（走哪條國道、快速道路或省道）、大約車程、過路費與油錢，連假塞車路段與替代道路，以及到達後的停車建議。" + tail;
+    case "騎機車":
+      return head + "以騎機車為主：建議路線（機車不能上國道，寫省道、縣道）、大約時間與油錢，並提醒長途騎乘要休息、注意天氣與安全；" +
+        "距離太遠（例如單程超過 3 小時）時，建議改搭火車或客運到附近再租機車。" + tail;
+    case "飛機／船":
+      return head + "以飛機或船為主：從出發地到哪個機場或港口、航班或船班、航程時間與票價、需不需要提早訂位，以及到達後怎麼到目的地；" +
+        "如果目的地不需要搭飛機或船，要說明並建議其他方式。" + tail;
+    default:
+      return head + "比較高鐵、台鐵、客運與自行開車（離島寫船班或航班）的大約時間與費用，並推薦最方便的一種。" + tail;
+  }
+}
+
+// 當地交通與每日路線的移動方式
+function localTransportRule(i: Input): string {
+  if (DRIVE.includes(i.transport)) {
+    const v = i.transport === "自行開車" ? "開車" : "騎機車";
+    return `- 旅客${i.transport === "自行開車" ? "自行開車" : "騎機車"}，當地交通（transport）與每日路線的移動都以${v}為主：寫大約車程、熱門景點的停車場與停車費、山路或海岸路段的提醒。`;
+  }
+  if (i.transport === "不指定") return "- 當地交通（transport）：說明大眾運輸、租車或租機車、自行車等選擇，並建議最適合這個行程的方式。";
+  return "- 旅客搭大眾運輸前往，當地交通（transport）與每日路線以公車、台灣好行、台鐵、步行為主，大眾運輸不方便的地方再建議計程車、租機車或 YouBike。";
 }
 
 // ---- 只輸入縣市時：推薦 5 個不同地區的行程 ----
@@ -58,6 +123,7 @@ function buildSuggestPrompt(i: Input): string {
   return [
     "你是台灣國內旅遊攻略編輯。請依你所知，為國內旅客推薦這個縣市裡 5 個不同地區（鄉鎮、市區或景區）的旅遊行程。",
     `縣市：${i.county}`,
+    ...tripLines(i),
     `天數：每個地區 ${i.days} 天`,
     `預算：每人每天約新台幣 ${i.budget} 元（不含往返交通）`,
     "",
@@ -65,6 +131,9 @@ function buildSuggestPrompt(i: Input): string {
     "- 全部使用繁體中文（台灣用語）。",
     "- 剛好 5 個地區，彼此不同，都在這個縣市裡，盡量涵蓋不同風格（例如老街小鎮、山林步道、海岸、溫泉、市區美食）。",
     `- 每個地區的行程大綱剛好 ${i.days} 天，每天一句話。`,
+    ...(i.origin
+      ? [`- 考慮從${i.origin}出發${howGo(i.transport)}是否方便抵達，在 why 裡用一句話寫大約交通時間；天數短時優先推薦交通方便的地區。`]
+      : []),
     "- 你沒有上網查證，容易變動的資訊請寫「約」或註明「出發前請確認」。不確定的不要寫，不要編造。",
     "- 不要寫任何網址。",
     "",
@@ -144,7 +213,9 @@ async function searchWeb(key: string, i: Input): Promise<Found[]> {
     `${where} 旅遊 行程 景點 一日遊 ${year}`,
     `${where} 必吃 美食 小吃 伴手禮 推薦 ${year}`,
     `${where} 住宿 推薦 民宿 飯店 ${year}`,
-    `${where} 交通 怎麼去 高鐵 台鐵 客運 預約 ${year}`,
+    i.origin
+      ? `${i.origin} 到 ${where} ${i.transport === "不指定" ? "交通 怎麼去" : i.transport} 時間 費用 ${year}`
+      : `${where} 交通 怎麼去 高鐵 台鐵 客運 預約 ${year}`,
   ];
   const ac = new AbortController();
   // 4 個搜尋同時進行，通常 1～3 秒；最多等 10 秒
@@ -183,12 +254,14 @@ function buildPrompt(i: Input, found: Found[] = []): string {
       : "你是台灣國內旅遊攻略編輯。請依你所知，為國內旅客整理一份台灣旅遊攻略。",
     ...(searched ? ["", "＝＝ 網路搜尋結果 ＝＝", searchContext(found), "＝＝ 搜尋結果結束 ＝＝", ""] : []),
     `目的地：${where}`,
+    ...tripLines(i),
     `天數：${i.days} 天`,
     `預算：每人每天約新台幣 ${i.budget} 元（不含往返交通）`,
     "",
     "要求：",
     "- 全部使用繁體中文（台灣用語），價格一律用新台幣。",
-    "- 怎麼到這裡（getting_there）：分別說明從台北、台中、高雄出發，搭高鐵、台鐵、客運或自行開車到這裡的方式、大約時間與費用；離島要寫船班或航班。",
+    gettingThereRule(i),
+    localTransportRule(i),
     "- 交通與預約須知（booking）：高鐵、台鐵、客運的訂票方式與熱門時段提醒；需要事先預約或申請的景點、步道、入山入園申請、",
     "  熱門餐廳與露營區；連假與寒暑假的人潮、塞車與管制提醒。並提醒以官方公告為準。",
     "- 預算請說明每人每天的大約範圍（住宿、餐飲、當地交通、門票）。",
@@ -222,7 +295,7 @@ function buildPrompt(i: Input, found: Found[] = []): string {
     '  "days": 天數（整數）,',
     '  "season": "適合季節與原因",',
     '  "budget": "預算範圍說明",',
-    '  "getting_there": "從台北、台中、高雄怎麼到這裡",',
+    i.origin ? `  "getting_there": "從${i.origin}怎麼到這裡",` : '  "getting_there": "從台北、台中、高雄怎麼到這裡",',
     '  "itinerary": [{',
     '    "day": 1,',
     '    "plan": "當天行程重點摘要",',
@@ -541,7 +614,7 @@ Deno.serve(async (req) => {
     if (!/^[0-9a-f-]{36}$/i.test(regenId)) return json({ error: "攻略編號不正確" }, 400);
     if (!searchKey) return json({ error: "伺服器尚未設定搜尋金鑰（TAVILY_API_KEY），不重新產生" }, 503);
     const old = await fetch(
-      `${supabaseUrl}/rest/v1/tw_guides?id=eq.${regenId}&select=req_county,req_area,req_days,req_budget_twd,compiled_on`,
+      `${supabaseUrl}/rest/v1/tw_guides?id=eq.${regenId}&select=req_origin,req_transport,req_county,req_area,req_days,req_budget_twd,compiled_on`,
       { headers: dbHeaders },
     );
     const rows = old.ok ? await old.json() : null;
@@ -551,7 +624,10 @@ Deno.serve(async (req) => {
     if (!(ageDays >= REFRESH_DAYS)) {
       return json({ error: `這篇攻略在 ${REFRESH_DAYS} 天內已經更新過（${o.compiled_on}），不重新產生` }, 409);
     }
-    input = readInput({ county: o.req_county, area: o.req_area ?? "", days: o.req_days, budget: o.req_budget_twd });
+    input = readInput({
+      origin: o.req_origin ?? "", transport: o.req_transport ?? "不指定",
+      county: o.req_county, area: o.req_area ?? "", days: o.req_days, budget: o.req_budget_twd,
+    });
   } else {
     input = readInput(raw);
   }
@@ -668,6 +744,8 @@ Deno.serve(async (req) => {
     return json({
       mode: "suggest",
       county: text(g.county, 50) || input.county,
+      origin: input.origin,
+      transport: input.transport,
       days: input.days,
       budget: input.budget,
       model,
@@ -706,6 +784,8 @@ Deno.serve(async (req) => {
   await addPhotos(spots, text(g.area, 100) || input.area || input.county, 140_000 - (Date.now() - startedAt) - 5_000);
 
   const row = {
+    req_origin: input.origin,
+    req_transport: input.origin ? input.transport : null,
     req_county: input.county,
     req_area: input.area,
     req_days: input.days,

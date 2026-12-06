@@ -29,6 +29,10 @@ create table if not exists public.tw_guides (
   req_area         text                 check (req_area is null or char_length(req_area) <= 50), -- 地區（鄉鎮、景區）
   req_days         integer     not null check (req_days between 1 and 14),
   req_budget_twd   integer     not null check (req_budget_twd between 0 and 1000000),
+  -- 出發地與交通工具（後來新增；舊攻略是空值，表示當時寫的是從台北、台中、高雄出發）
+  req_origin       text                 check (req_origin is null or char_length(btrim(req_origin)) between 1 and 50),
+  req_transport    text                 check (req_transport is null or req_transport in
+                                          ('不指定', '高鐵', '台鐵', '客運', '自行開車', '騎機車', '飛機／船')),
 
   -- 攻略內容（AI 整理）
   county           text        not null check (char_length(btrim(county)) between 1 and 50),
@@ -148,6 +152,15 @@ drop policy if exists "任何人可以新增台灣攻略回報" on public.tw_rep
 create policy "任何人可以新增台灣攻略回報"
   on public.tw_reports for insert to anon
   with check (true);
+
+-- ---------------------------------------------------------------------
+-- 已經建立過資料表的專案：補上後來新增的欄位（重複執行沒有影響）
+-- ---------------------------------------------------------------------
+alter table public.tw_guides
+  add column if not exists req_origin text
+    check (req_origin is null or char_length(btrim(req_origin)) between 1 and 50),
+  add column if not exists req_transport text
+    check (req_transport is null or req_transport in ('不指定', '高鐵', '台鐵', '客運', '自行開車', '騎機車', '飛機／船'));
 
 -- 攻略沒有 anon 的新增規則：網頁不能直接新增攻略。
 -- 三張表都沒有 update、delete 規則：網頁上不能修改或刪除。
