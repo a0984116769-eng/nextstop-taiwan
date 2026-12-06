@@ -1,0 +1,107 @@
+# 下一站・台灣（台灣旅遊攻略）
+
+App 名稱：「下一站・台灣」，標語：「台灣那麼美，下一站由你決定。」私人使用。
+
+以「下一站（國外旅遊攻略）」為範本做的台灣國內版，GitHub 儲存庫與 Supabase 專案都和國外版分開。選縣市（與地區）、天數、預算，請 AI 整理一份台灣旅遊攻略。不需要登入，所有攻略公開。需求見 [需求筆記.txt](需求筆記.txt)，專案規則見 [AGENTS.md](AGENTS.md)。
+
+## 和國外版的差別
+
+| 國外版 | 台灣版 |
+| --- | --- |
+| 國家／城市 | 縣市（全台 22 個，分北、中、南、東、離島）／地區（鄉鎮、景區） |
+| 只填國家時推薦 5 個城市 | 只填縣市時推薦 5 個地區 |
+| 簽證與入境須知 | 交通與預約須知（高鐵台鐵訂票、景點預約、入山入園申請、連假人潮） |
+| 交通方式（機場到市區） | 怎麼到這裡（從台北、台中、高雄出發）＋ 當地交通 |
+| 預算快選 1,500／3,000／5,000／8,000 | 1,000／2,000／3,500／6,000（每人每天，不含往返交通） |
+| 旅行翻譯、常用句子、語音輸入 | 拿掉 |
+| 伴手禮附「能不能帶回台灣」 | 拿掉檢疫提醒，類型改成糕餅點心、農特產、茶與飲品、工藝品、文創 |
+| 官方查證網站：領事事務局、疾管署 | 觀光署、中央氣象署、台灣高鐵、臺鐵 |
+
+資料與國外版完全分開：獨立的 Supabase 專案「下一站，台灣」，資料表是 `tw_guides`、`tw_comments`、`tw_reports`，函式是 `generate-tw-guide`。
+
+## 檔案
+
+| 檔案 | 用途 |
+| --- | --- |
+| `index.html`、`style.css`、`app.js` | 網頁（純 HTML／CSS／JavaScript） |
+| `config.js` | Supabase 網址與 publishable key |
+| `manifest.webmanifest`、`sw.js`、`icons/` | PWA：安裝到主畫面、離線開啟。修改網頁檔案後，請把 `sw.js` 的 `VERSION` 加 1 |
+| `supabase/schema.sql` | 資料表 `tw_guides`、`tw_comments`、`tw_reports` 與存取規則 |
+| `supabase/functions/generate-tw-guide/index.ts` | 伺服器端函式：產生攻略、推薦地區 |
+| `places.js` | 縣市、地區下拉選單資料 |
+| `images/hero/` | 首頁輪播的台灣風景照片（維基共享資源，來源見頁尾） |
+| `vendor/qrcode-generator-1.4.4.js` | 產生「分享／轉移收藏」QR Code 的程式庫（MIT 授權） |
+| `tests/` | 自動測試 |
+| `.github/workflows/supabase-keepalive.yml` | 每 2 天自動讀一筆資料，避免 Supabase 免費專案被暫停 |
+
+## 第一次設定（在 Supabase 後台操作）
+
+資料表與函式已經建立在 Supabase 專案「下一站，台灣」裡。重新建立時：
+
+1. **建立資料表：** 到 SQL Editor，貼上 `supabase/schema.sql` 的內容並執行（可以重複執行）。
+2. **建立函式：** 到 Edge Functions 新增函式，名稱填 `generate-tw-guide`，貼上 `supabase/functions/generate-tw-guide/index.ts` 的內容並部署。
+3. **關閉 JWT 驗證：** 在 `generate-tw-guide` 的設定中關閉「Verify JWT / Enforce JWT verification」。網頁用 publishable key 呼叫，不關閉會被拒絕。
+4. **設定金鑰：** 到 Edge Functions → Secrets 新增：
+   - `GEMINI_API_KEY`：Google AI Studio 的 Gemini API 金鑰（免費版）。
+   - `TAVILY_API_KEY`（建議）：tavily.com 的搜尋金鑰；沒設定時攻略會標示「未經上網查證」。
+   - （可選）`GEMINI_MODEL` 指定優先使用的模型。
+
+   金鑰只放這裡，不要寫進任何檔案。
+
+## 網址
+
+https://a0984116769-eng.github.io/nextstop-taiwan/
+
+開啟方式：GitHub 儲存庫的 Settings → Pages，Source 選「Deploy from a branch」，分支 `main`、資料夾 `/ (root)`。
+
+## 安裝到手機（PWA）
+
+- **Android（Chrome）：** 打開網址後，點頁面上的「安裝」，或瀏覽器選單的「安裝應用程式」。
+- **iPhone（Safari）：** 點下方的「分享」按鈕，再選「加入主畫面」。
+
+## 自動喚醒 Supabase
+
+Supabase 免費方案約一週沒使用就會暫停專案。`.github/workflows/supabase-keepalive.yml` 每 2 天台灣時間 09:17 自動讀一筆資料（只用 publishable key）。失敗時會開 Issue，GitHub 會寄信通知；也可以到 Actions 頁面選「Supabase 自動喚醒」→「Run workflow」手動執行。
+
+函式也支援 `{ "regenerate_id": "<攻略編號>" }` 重新產生攻略（30 天內只能更新一次），之後需要時可以再加自動更新排程。
+
+## 本機預覽
+
+```bash
+python3 -m http.server 8000
+```
+
+在儲存庫根目錄執行後，打開 http://localhost:8000/ 。
+
+## 測試
+
+測試不會連到真正的 Supabase，也不會呼叫 AI 或寫入資料。第一次執行：
+
+```bash
+cd tests
+```
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+之後每次修改完，在 `tests` 執行：
+
+```bash
+npm test
+```
+
+| 測試檔 | 內容 |
+| --- | --- |
+| `e2e.test.js` | 完整流程：推薦地區、產生攻略、地圖、收藏、留言、回報、安裝設定、離線開啟 |
+| `dropdowns.test.js` | 縣市、地區下拉選單與預算快選 |
+| `features.test.js` | 等待進度、分享／轉移收藏 |
+| `souvenirs.test.js` | 攻略頁的必買伴手禮卡片 |
+| `download-app.test.js` | 下載 App 按鈕與各平台的安裝說明 |
+| `function-guide.test.mjs` | 伺服器函式：攻略、推薦地區、座標範圍、店名檢查、自動更新 |
+
+截圖會存到 `tests/output/`（不放進 Git）。
