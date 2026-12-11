@@ -226,4 +226,28 @@ ok(log.prompt.includes('出發地：臺中市') && log.prompt.includes('考慮�
 [st, b] = await trip('臺中市', '自行開車', { area: '' });
 ok(log.prompt.includes('考慮從臺中市出發、自行開車是否方便抵達'), '推薦地區：自行開車的說法');
 
+// 7. 目的地地區複選
+[st, b] = await call({ county: '花蓮縣', areas: ['太魯閣', '七星潭', '鯉魚潭'], days: 2, budget: 2000 });
+ok(st === 200 && log.prompt.includes('目的地：花蓮縣的太魯閣、七星潭、鯉魚潭'), '複選：目的地寫出 3 個地區');
+ok(log.prompt.includes('選了 3 個地區（太魯閣、七星潭、鯉魚潭），請統整成一份攻略') && log.prompt.includes('不要來回折返') && log.prompt.includes('需不需要換住宿'), '複選：要求統整成一份攻略、順路串連、說明住宿');
+ok(log.prompt.includes('行程較趕'), '複選：天數不夠時要說明');
+ok(log.tavily.every((q) => q.startsWith('花蓮縣 太魯閣 七星潭 鯉魚潭 ')), '複選：搜尋關鍵字包含所有地區');
+ok(log.row.req_area === '太魯閣、七星潭、鯉魚潭', '複選：req_area 用「、」存所有地區：' + log.row.req_area);
+[st, b] = await call({ county: '花蓮縣', areas: ['太魯閣'], days: 2, budget: 2000 });
+ok(st === 200 && !b.mode && log.row.req_area === '太魯閣' && !log.prompt.includes('統整成一份攻略'), '只選 1 個地區：跟以前一樣，不加統整的指示');
+[st, b] = await call({ county: '花蓮縣', areas: [], days: 2, budget: 2000 });
+ok(b.mode === 'suggest', '地區清單是空的：推薦地區模式');
+[st, b] = await call({ county: '花蓮縣', areas: [' 太魯閣 ', '太魯閣', '', 3, '七星潭、鯉魚潭'], days: 2, budget: 2000 });
+ok(st === 200 && log.row.req_area === '太魯閣、七星潭、鯉魚潭', '去掉空白、重複與非文字，含「、」的拆開：' + log.row.req_area);
+[st, b] = await call({ county: '花蓮縣', areas: ['a', 'b', 'c', 'd', 'e', 'f'], days: 2, budget: 2000 });
+ok(st === 400 && b.error.includes('最多選 5 個') && log.tavily.length === 0, '超過 5 個地區：400');
+[st, b] = await call({ county: '花蓮縣', areas: ['太魯閣', 'x'.repeat(51)], days: 2, budget: 2000 });
+ok(st === 400 && b.error.includes('50 字'), '單一地區超過 50 字：400');
+[st, b] = await call({ county: '花蓮縣', area: '太魯閣', days: 2, budget: 2000 });
+ok(st === 200 && log.row.req_area === '太魯閣', '舊格式（area 字串）照樣可以用');
+oldRow = { req_county: '花蓮縣', req_area: '太魯閣、七星潭', req_days: 2, req_budget_twd: 2000, compiled_on: days(40) };
+[st, b] = await call({ regenerate_id: ID });
+ok(st === 200 && log.prompt.includes('選了 2 個地區（太魯閣、七星潭）') && log.row.req_area === '太魯閣、七星潭', '重新產生多地區攻略：拆回 2 個地區、一樣統整');
+
 h.finish();
+

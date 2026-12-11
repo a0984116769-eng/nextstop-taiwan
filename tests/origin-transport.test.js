@@ -16,7 +16,7 @@ const ok = h.ok;
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: hd, body: 'ok' });
       const body = JSON.parse(r.request().postData());
       calls.push(body);
-      if (!body.area) {
+      if (!(body.areas || []).length) {
         const sg = JSON.parse(h.suggestBody());
         return r.fulfill({ status: 200, headers: hd, contentType: 'application/json', body: JSON.stringify({ ...sg, origin: body.origin, transport: body.transport }) });
       }
@@ -62,7 +62,7 @@ const ok = h.ok;
     // 按推薦卡片：出發地、交通工具跟著送出
     await pg.click('.suggest:nth-child(1) .suggest-btn');
     await pg.waitForFunction(() => document.querySelector('#gen-message').textContent.includes('失敗'));
-    ok(calls[1].origin === '臺中市豐原區' && calls[1].transport === '高鐵' && calls[1].area, name + '：按推薦卡片，出發地與交通工具不變');
+    ok(calls[1].origin === '臺中市豐原區' && calls[1].transport === '高鐵' && calls[1].areas.length === 1, name + '：按推薦卡片，出發地與交通工具不變');
 
     // 換出發縣市 → 地區回到不指定
     await pg.selectOption('#g-origin-select', '新竹縣');

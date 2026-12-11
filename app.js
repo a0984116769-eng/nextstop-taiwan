@@ -297,7 +297,12 @@
   var countryOther = $("g-country-other");
   var cityOther = $("g-city-other");
   var F_COUNTY = genForm.elements.county;
-  var F_AREA = genForm.elements.area;
+  var F_CITY = $("g-city");
+  var cityAdd = $("g-city-add");
+  var areaChips = $("area-chips");
+  var areaCount = $("area-count");
+  var MAX_AREAS = 5;
+  var selectedAreas = []; // 目的地地區（複選，最多 5 個）
   var F_ORIGIN = genForm.elements.origin;
   var F_TRANSPORT = genForm.elements.transport;
   var originSelect = $("g-origin-select");
@@ -391,17 +396,70 @@
   }
   applyTrip(lastTrip());
 
+  function knownCounty() {
+    var c = F_COUNTY.value.trim();
+    return findCountry(c) ? c : "";
+  }
   function fillCities(county) {
+    var n = selectedAreas.length;
     citySelect.textContent = "";
-    citySelect.appendChild(option("", "不指定，推薦 5 個地區"));
+    citySelect.appendChild(option("", n >= MAX_AREAS ? "已選滿 " + MAX_AREAS + " 個地區" : (n ? "＋ 再加一個地區" : "不指定，推薦 5 個地區")));
     var c = findCountry(county);
     if (c) {
       var og = el("optgroup");
       og.label = "熱門地區";
-      c.areas.forEach(function (name) { og.appendChild(option(name, name)); });
+      c.areas.forEach(function (name) { og.appendChild(option(name, name, selectedAreas.indexOf(name) !== -1)); });
       citySelect.appendChild(og);
     }
     citySelect.appendChild(option(OTHER, "✏️ 其他地區（自己輸入）"));
+    citySelect.value = "";
+    citySelect.disabled = n >= MAX_AREAS;
+  }
+  function updateAreaCount() {
+    var n = selectedAreas.length;
+    var days = parseInt(genForm.elements.days.value, 10);
+    areaCount.textContent = !n ? "" :
+      "已選 " + n + "／" + MAX_AREAS + " 個地區" + (n > 1 ? "，會統整成一份攻略" : "") +
+      (n > 1 && Number.isInteger(days) && n > days * 2 ? "。地區比天數多很多，行程會比較趕" : "");
+  }
+  // 已選的地區：每個一個標籤，按 × 移除
+  function renderAreas() {
+    areaChips.textContent = "";
+    selectedAreas.forEach(function (a) {
+      var li = el("li", "area-chip");
+      li.appendChild(el("span", null, a));
+      var x = el("button", "area-remove", "×");
+      x.type = "button";
+      x.setAttribute("aria-label", "移除「" + a + "」");
+      x.addEventListener("click", function () {
+        selectedAreas = selectedAreas.filter(function (v) { return v !== a; });
+        renderAreas();
+        citySelect.focus();
+      });
+      li.appendChild(x);
+      areaChips.appendChild(li);
+    });
+    areaChips.hidden = !selectedAreas.length;
+    fillCities(knownCounty());
+    if (selectedAreas.length >= MAX_AREAS) cityOther.hidden = true;
+    updateAreaCount();
+  }
+  // 加入一個地區（「、」是分隔符號，改成「・」）；已選滿時不加
+  function addArea(name) {
+    var a = String(name || "").replace(/、/g, "・").trim();
+    if (!a) return false;
+    if (selectedAreas.indexOf(a) === -1) {
+      if (selectedAreas.length >= MAX_AREAS) return false;
+      selectedAreas.push(a);
+    }
+    renderAreas();
+    return true;
+  }
+  function clearAreas() {
+    selectedAreas = [];
+    F_CITY.value = "";
+    cityOther.hidden = true;
+    renderAreas();
   }
 
   // 依文字欄位的值，更新下拉選單的顯示
@@ -416,26 +474,19 @@
     originAreaSelect.value = !originArea ? "" : (originAreaKnown ? originArea : OTHER);
     originAreaOther.hidden = !originArea || originAreaKnown;
     var county = F_COUNTY.value.trim();
-    var area = F_AREA.value.trim();
     var known = !!findCountry(county);
     countrySelect.value = known ? county : (county ? OTHER : "");
     if (!county) countrySelect.selectedIndex = 0;
     countryOther.hidden = known || !county;
-    fillCities(known ? county : "");
-    var areaKnown = known && findCountry(county).areas.indexOf(area) !== -1;
-    citySelect.value = !area ? "" : (areaKnown ? area : OTHER);
-    cityOther.hidden = !area || areaKnown;
+    renderAreas();
   }
 
   countrySelect.addEventListener("change", function () {
     var v = countrySelect.value;
     F_COUNTY.value = v === OTHER ? "" : v;
-    F_AREA.value = "";
     F_COUNTY.setAttribute("aria-invalid", "false");
     countrySelect.setAttribute("aria-invalid", "false");
-    fillCities(v === OTHER ? "" : v);
-    citySelect.value = "";
-    cityOther.hidden = true;
+    clearAreas(); // 換縣市：已選的地區清掉
     countryOther.hidden = v !== OTHER;
     if (v === OTHER) F_COUNTY.focus();
     syncPicks();
@@ -461,9 +512,24 @@
   });
   citySelect.addEventListener("change", function () {
     var v = citySelect.value;
-    F_AREA.value = v === OTHER ? "" : v;
-    cityOther.hidden = v !== OTHER;
-    if (v === OTHER) F_AREA.focus();
+    if (v === OTHER) {
+      citySelect.value = "";
+      cityOther.hidden = false;
+      F_CITY.focus();
+      return;
+    }
+    if (v) addArea(v);
+  });
+  function addTypedArea() {
+    if (addArea(F_CITY.value)) {
+      F_CITY.value = "";
+      cityOther.hidden = true;
+      citySelect.focus();
+    }
+  }
+  cityAdd.addEventListener("click", addTypedArea);
+  F_CITY.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); addTypedArea(); }
   });
 
   var countryPicks = $("country-picks");
@@ -471,7 +537,7 @@
     var b = el("button", null, p[0] + " " + p[1]);
     b.type = "button";
     b.addEventListener("click", function () {
-      if (F_COUNTY.value.trim() !== p[1]) F_AREA.value = "";
+      if (F_COUNTY.value.trim() !== p[1]) { selectedAreas = []; F_CITY.value = ""; cityOther.hidden = true; }
       F_COUNTY.value = p[1];
       F_COUNTY.setAttribute("aria-invalid", "false");
       countrySelect.setAttribute("aria-invalid", "false");
@@ -508,11 +574,12 @@
       b.setAttribute("aria-pressed", b.dataset.budget === String(genForm.elements.budget.value) ? "true" : "false");
     });
     var days = parseInt(genForm.elements.days.value, 10);
+    updateAreaCount();
     document.querySelector('.step-btn[data-step="-1"]').disabled = days <= 1;
     document.querySelector('.step-btn[data-step="1"]').disabled = days >= 14;
   }
   ["county", "budget", "days"].forEach(function (k) { genForm.elements[k].addEventListener("input", syncPicks); });
-  genForm.addEventListener("reset", function () { setTimeout(function () { applyTrip(lastTrip()); syncSelects(); syncPicks(); }, 0); });
+  genForm.addEventListener("reset", function () { setTimeout(function () { selectedAreas = []; cityOther.hidden = true; applyTrip(lastTrip()); syncSelects(); syncPicks(); }, 0); });
   syncSelects();
   syncPicks();
 
@@ -580,7 +647,7 @@
       btn.addEventListener("click", function () {
         // 用這個地區重新送出表單
         F_COUNTY.value = data.county || F_COUNTY.value;
-        F_AREA.value = c.area;
+        selectedAreas = [c.area];
         if (TRANSPORTS.indexOf(data.transport) !== -1) F_TRANSPORT.value = data.transport;
         genForm.elements.days.value = data.days;
         genForm.elements.budget.value = data.budget;
@@ -652,7 +719,9 @@
     var origin = originText();
     var transport = TRANSPORTS.indexOf(F_TRANSPORT.value) !== -1 ? F_TRANSPORT.value : "不指定";
     var county = F_COUNTY.value.trim();
-    var area = F_AREA.value.trim();
+    // 輸入框裡打了字但還沒按「加入」：一併加入
+    if (!cityOther.hidden && F_CITY.value.trim()) addTypedArea();
+    var areas = selectedAreas.slice();
     var days = Number(genForm.elements.days.value);
     var budget = Number(genForm.elements.budget.value);
     var problems = [];
@@ -672,12 +741,12 @@
     }
 
     genBtn.disabled = true;
-    genBtn.textContent = area ? "AI 整理攻略中，請稍候…" : "AI 挑選地區中，請稍候…";
-    startProgress(area ? "guide" : "suggest");
+    genBtn.textContent = areas.length ? "AI 整理攻略中，請稍候…" : "AI 挑選地區中，請稍候…";
+    startProgress(areas.length ? "guide" : "suggest");
     saveTrip(F_ORIGIN.value.trim(), F_ORIGIN_AREA.value.trim(), transport);
 
     client.functions
-      .invoke(FN, { body: { origin: origin, transport: transport, county: county, area: area, days: days, budget: budget } })
+      .invoke(FN, { body: { origin: origin, transport: transport, county: county, areas: areas, days: days, budget: budget } })
       .then(function (r) {
         if (r.error) {
           stopProgress(false);

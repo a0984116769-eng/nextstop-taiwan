@@ -344,6 +344,23 @@ main > .message { margin: 0 0 16px; box-shadow: var(--shadow); }
   border-radius: 14px;
   font-size: 0.98rem;
 }
+/* 目的地地區複選：已選的地區 */
+.add-row { display: flex; gap: 8px; align-items: center; }
+.add-row > button { flex: 0 0 auto; min-height: 44px; }
+.area-chips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.area-chips[hidden] { display: none; }
+.area-chip {
+  display: inline-flex; align-items: center; gap: 2px;
+  padding: 2px 4px 2px 12px; border-radius: 999px;
+  background: var(--accent); color: var(--accent-text);
+  font-size: 0.9rem; font-weight: 600;
+}
+.area-remove {
+  min-height: 30px; min-width: 30px; padding: 0; border: none; border-radius: 999px;
+  background: transparent; color: inherit; box-shadow: none; font-size: 1.1rem; line-height: 1;
+}
+.area-count { margin: 6px 0 0; font-size: 0.82rem; color: var(--muted); }
+.area-count:empty { display: none; }
 .stepper { display: flex; align-items: center; gap: 8px; }
 .stepper .input-icon > input { text-align: center; padding-right: 14px; }
 .step-btn {
