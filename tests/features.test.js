@@ -24,7 +24,7 @@ const ok = h.ok;
       calls.push(body);
         if (delay) await new Promise((res) => setTimeout(res, delay));
       if (failGen) return r.fulfill({ status: 429, headers: h, contentType: 'application/json', body: JSON.stringify({ error: 'AI 免費額度暫時用完，請稍後再試' }) });
-      return r.fulfill({ status: 200, headers: h, contentType: 'application/json', body: body.area ? JSON.stringify({ id: ROME }) : suggestBody });
+      return r.fulfill({ status: 200, headers: h, contentType: 'application/json', body: (body.areas || []).length ? JSON.stringify({ id: ROME }) : suggestBody });
     });
     const pg = await ctx.newPage();
     const errs = [];

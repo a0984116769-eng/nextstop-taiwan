@@ -9,6 +9,7 @@
 // 同一篇 30 天內只能重新產生一次，給自動更新的排程使用。
 //
 // 輸入：{ "origin": "臺北市", "transport": "台鐵", "county": "花蓮縣", "area": "太魯閣", "days": 2, "budget": 2000 }
+// 目的地地區可以複選（最多 5 個）："areas": ["太魯閣", "七星潭"]，統整成一份攻略；舊格式 "area": "太魯閣" 也接受。
 // origin（出發地）可不填（舊攻略重新產生時沒有），transport（交通工具）不填或不認得時當作「不指定」。
 // 只填縣市、沒有填地區時，先推薦 5 個地區（不存進資料表）。
 //
@@ -42,7 +43,8 @@ type Input = {
   origin: string | null;
   transport: Transport;
   county: string;
-  area: string | null;
+  area: string | null; // 所有地區用「、」連起來，例如「太魯閣、七星潭」；沒選地區時是 null
+  areas: string[];
   days: number;
   budget: number;
 };
@@ -51,6 +53,21 @@ type Input = {
 const TRANSPORTS = ["不指定", "高鐵", "台鐵", "客運", "自行開車", "騎機車", "飛機／船"] as const;
 type Transport = typeof TRANSPORTS[number];
 const DRIVE: Transport[] = ["自行開車", "騎機車"];
+const MAX_AREAS = 5;
+
+// 地區清單：接受陣列或字串，用「、」拆開、去掉空白與重複
+function readAreas(v: unknown): string[] {
+  const list = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+  const out: string[] = [];
+  for (const x of list) {
+    if (typeof x !== "string") continue;
+    for (const part of x.split("、")) {
+      const a = part.trim();
+      if (a && !out.includes(a)) out.push(a);
+    }
+  }
+  return out;
+}
 
 function readInput(raw: unknown): Input | string {
   if (!raw || typeof raw !== "object") return "資料格式錯誤";
@@ -58,15 +75,16 @@ function readInput(raw: unknown): Input | string {
   const origin = typeof r.origin === "string" ? r.origin.trim() : "";
   const transport = (TRANSPORTS as readonly string[]).includes(r.transport as string) ? r.transport as Transport : "不指定";
   const county = typeof r.county === "string" ? r.county.trim() : "";
-  const area = typeof r.area === "string" ? r.area.trim() : "";
+  const areas = readAreas(r.areas !== undefined ? r.areas : r.area);
   const days = Number(r.days);
   const budget = Number(r.budget);
   if (origin.length > 50) return "出發地最多 50 字";
   if (county.length < 1 || county.length > 50) return "請填寫縣市（最多 50 字）";
-  if (area.length > 50) return "地區最多 50 字";
+  if (areas.some((a) => a.length > 50)) return "每個地區最多 50 字";
+  if (areas.length > MAX_AREAS) return `地區最多選 ${MAX_AREAS} 個`;
   if (!Number.isInteger(days) || days < 1 || days > 14) return "天數必須是 1～14 的整數";
   if (!Number.isInteger(budget) || budget < 0 || budget > 1000000) return "預算必須是 0～1,000,000 的整數";
-  return { origin: origin || null, transport, county, area: area || null, days, budget };
+  return { origin: origin || null, transport, county, area: areas.length ? areas.join("、") : null, areas, days, budget };
 }
 
 // ---- 出發地與交通工具 ----
@@ -116,6 +134,20 @@ function localTransportRule(i: Input): string {
   }
   if (i.transport === "不指定") return "- 當地交通（transport）：說明大眾運輸、租車或租機車、自行車等選擇，並建議最適合這個行程的方式。";
   return "- 旅客搭大眾運輸前往，當地交通（transport）與每日路線以公車、台灣好行、台鐵、步行為主，大眾運輸不方便的地方再建議計程車、租機車或 YouBike。";
+}
+
+// 選了多個地區：統整成一份攻略
+function multiAreaRules(i: Input): string[] {
+  if (i.areas.length < 2) return [];
+  const n = i.areas.length;
+  return [
+    `- 旅客選了 ${n} 個地區（${i.areas.join("、")}），請統整成一份攻略：每個地區都要排進每日行程，依地理位置決定先後順序，`,
+    "  順路串連、不要來回折返；相鄰的地區可以排在同一天，每天的 plan 寫出當天在哪個（或哪些）地區。",
+    `- 天數太少、排不完 ${n} 個地區時，仍以每個地區都去到為原則（停留較短），並在 notes 說明行程較趕、建議增加的天數。`,
+    "- 必去景點、推薦餐廳要涵蓋每個地區；住宿區域建議（lodging）說明要住在哪裡比較方便、需不需要換住宿，推薦住宿也要配合。",
+    "- 怎麼到這裡（getting_there）寫到第一個地區的方式；地區之間怎麼移動寫在每日路線的 transport 與當地交通（transport）。",
+    '- area 欄位寫所有地區，用「、」分隔。',
+  ];
 }
 
 // ---- 只輸入縣市時：推薦 5 個不同地區的行程 ----
@@ -207,7 +239,7 @@ async function tavilySearch(key: string, query: string, signal: AbortSignal): Pr
 
 // 依目的地查 4 個主題，每個 1 點額度（免費版每月 1,000 點）
 async function searchWeb(key: string, i: Input): Promise<Found[]> {
-  const where = i.area ? `${i.county} ${i.area}` : i.county;
+  const where = i.areas.length ? `${i.county} ${i.areas.join(" ")}` : i.county;
   const year = new Date().getFullYear();
   const queries = [
     `${where} 旅遊 行程 景點 一日遊 ${year}`,
@@ -269,6 +301,7 @@ function buildPrompt(i: Input, found: Found[] = []): string {
     "- 每天都要有推薦行程路線（route）：依參觀順序列出 3～6 個地點，第一個是當天的出發點（例如車站或住宿區域）。",
     "- 路線中每個地點的 transport 寫「從上一個地點怎麼到這裡」：交通工具（公車路線、台鐵、步行、開車或騎機車）、大約時間，可以的話加上大約費用；第一個地點的 transport 留空字串。",
     "- 安排順路的路線，不要來回折返。",
+    ...multiAreaRules(i),
     "- 路線中每個地點加上 lat、lng（大約的緯度、經度，數字）；不確定座標時填 null。",
     "- 每天推薦 2～3 個用餐選擇（eats），至少 1 個是小吃（攤販、市場、夜市攤位、老店），其餘是餐廳；選在當天路線附近。",
     "  每一個都必須是特定的一家店：寫出正式店名（連鎖店寫出分店名），不可以寫「某某夜市的小吃攤」「附近的牛肉麵店」這類泛稱。",
@@ -781,7 +814,7 @@ Deno.serve(async (req) => {
 
   // 必去景點：加上維基百科照片（最多再花 10 秒，不超過 Supabase 的時間上限）
   const spots = readSpots(g.attractions);
-  await addPhotos(spots, text(g.area, 100) || input.area || input.county, 140_000 - (Date.now() - startedAt) - 5_000);
+  await addPhotos(spots, input.areas.length > 1 ? input.county : (text(g.area, 100) || input.area || input.county), 140_000 - (Date.now() - startedAt) - 5_000);
 
   const row = {
     req_origin: input.origin,
@@ -791,7 +824,7 @@ Deno.serve(async (req) => {
     req_days: input.days,
     req_budget_twd: input.budget,
     county: text(g.county, 50) || input.county,
-    area: text(g.area, 100) || input.area || "",
+    area: text(g.area, 300) || text(input.area, 300),
     days: input.days,
     season: text(g.season, 500),
     budget: text(g.budget, 1000),

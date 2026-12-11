@@ -26,7 +26,7 @@ create table if not exists public.tw_guides (
 
   -- 旅遊者請 AI 產生時輸入的條件
   req_county       text        not null check (char_length(btrim(req_county)) between 1 and 50),  -- 縣市
-  req_area         text                 check (req_area is null or char_length(req_area) <= 50), -- 地區（鄉鎮、景區）
+  req_area         text                 check (req_area is null or char_length(req_area) <= 300), -- 地區（鄉鎮、景區），複選時用「、」分隔，最多 5 個
   req_days         integer     not null check (req_days between 1 and 14),
   req_budget_twd   integer     not null check (req_budget_twd between 0 and 1000000),
   -- 出發地與交通工具（後來新增；舊攻略是空值，表示當時寫的是從台北、台中、高雄出發）
@@ -36,7 +36,7 @@ create table if not exists public.tw_guides (
 
   -- 攻略內容（AI 整理）
   county           text        not null check (char_length(btrim(county)) between 1 and 50),
-  area             text        not null check (char_length(area) <= 100),
+  area             text        not null check (char_length(area) <= 300),
   days             integer     not null check (days between 1 and 14),        -- 建議天數
   season           text        not null check (char_length(season) <= 500),   -- 適合季節
   budget           text        not null check (char_length(budget) <= 1000),  -- 預算範圍
@@ -161,6 +161,13 @@ alter table public.tw_guides
     check (req_origin is null or char_length(btrim(req_origin)) between 1 and 50),
   add column if not exists req_transport text
     check (req_transport is null or req_transport in ('不指定', '高鐵', '台鐵', '客運', '自行開車', '騎機車', '飛機／船'));
+
+-- 目的地地區改成複選（最多 5 個，用「、」分隔）：放寬地區欄位的長度
+alter table public.tw_guides
+  drop constraint if exists tw_guides_req_area_check,
+  add constraint tw_guides_req_area_check check (req_area is null or char_length(req_area) <= 300),
+  drop constraint if exists tw_guides_area_check,
+  add constraint tw_guides_area_check check (char_length(area) <= 300);
 
 -- 攻略沒有 anon 的新增規則：網頁不能直接新增攻略。
 -- 三張表都沒有 update、delete 規則：網頁上不能修改或刪除。

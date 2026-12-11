@@ -21,7 +21,7 @@ const suggestBody = h.suggestBody();
     const body = JSON.parse(r.request().postData());
     fnCalls.push(body);
     return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
-      body: body.area ? JSON.stringify({ id: GUIDE }) : suggestBody });
+      body: (body.areas || []).length ? JSON.stringify({ id: GUIDE }) : suggestBody });
   });
   // 留言、回報：攔截送出，不寫入資料庫
   const writes = [];
@@ -60,13 +60,13 @@ const suggestBody = h.suggestBody();
   await pg.waitForSelector('#suggest-card:not([hidden])');
   const cities = await pg.$$eval('.suggest-city', (l) => l.map((x) => x.textContent));
   ok(cities.length === 5, '推薦 5 個地區：' + cities.join('、'));
-  ok(JSON.stringify(fnCalls[0]) === JSON.stringify({ origin: '臺北市', transport: '不指定', county: '花蓮縣', area: '', days: 2, budget: 2000 }), '只填縣市時送出的資料正確');
+  ok(JSON.stringify(fnCalls[0]) === JSON.stringify({ origin: '臺北市', transport: '不指定', county: '花蓮縣', areas: [], days: 2, budget: 2000 }), '只填縣市時送出的資料正確');
 
   // 選太魯閣 → 完整攻略
   const idx = cities.indexOf('太魯閣');
   await pg.click(`.suggest:nth-child(${idx + 1}) .suggest-btn`);
   await pg.waitForFunction(() => location.hash.startsWith('#/guide/'), null, { timeout: 15000 });
-  ok(fnCalls[1] && fnCalls[1].county === '花蓮縣' && fnCalls[1].area === '太魯閣', '按推薦卡片送出：' + JSON.stringify(fnCalls[1]));
+  ok(fnCalls[1] && fnCalls[1].county === '花蓮縣' && JSON.stringify(fnCalls[1].areas) === '["太魯閣"]', '按推薦卡片送出：' + JSON.stringify(fnCalls[1]));
   await pg.waitForSelector('#guide:not([hidden])');
   await pg.waitForTimeout(1500);
   ok((await pg.textContent('#guide-title')).includes('花蓮縣・太魯閣'), '攻略標題：' + (await pg.textContent('#guide-title')));

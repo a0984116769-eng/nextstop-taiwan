@@ -46,13 +46,13 @@ const ok = h.ok;
     ok((await pg.getAttribute('#country-picks button:has-text("臺南市")', 'aria-pressed')) === 'true', name + '：下方「臺南市」快選同步亮起');
     ok((await pg.getAttribute('#g-country-select', 'aria-invalid')) === 'false', name + '：選了之後紅框消失');
     await pg.selectOption('#g-city-select', '安平');
-    ok((await pg.inputValue('#g-city')) === '安平', name + '：地區值帶入「安平」');
+    ok((await pg.$$eval('#area-chips li span', (l) => l.map((x) => x.textContent).join())) === '安平', name + '：選「安平」後加入已選地區');
     if (name !== 'desk') await pg.locator('#gen-form .row').first().screenshot({ path: S + '/sel-tainan-' + name + '.png' });
     else await pg.locator('#gen-form').screenshot({ path: S + '/sel-desk.png' });
 
     // 換縣市 → 地區清掉
     await pg.selectOption('#g-country-select', '花蓮縣');
-    ok((await pg.inputValue('#g-city')) === '' && (await pg.$eval('#g-city-select', (s) => s.value)) === '', name + '：換縣市時地區回到「不指定」');
+    ok((await pg.$$('#area-chips li')).length === 0 && (await pg.$eval('#g-city-select', (s) => s.value)) === '', name + '：換縣市時已選的地區清掉');
     ok((await pg.$$eval('#g-city-select optgroup option', (o) => o.map((x) => x.value))).includes('太魯閣'), name + '：地區清單換成花蓮縣的地區');
 
     // 其他地區
@@ -68,28 +68,29 @@ const ok = h.ok;
     ok(areaOpts.length === 2, name + '：自訂縣市時地區只有「不指定」與「其他」');
     await pg.selectOption('#g-city-select', '__other__');
     await pg.fill('#g-city', '花瓶岩');
+    await pg.click('#g-city-add');
     await pg.fill('#g-days', '3');
     await pg.click('#gen-btn');
     await pg.waitForFunction(() => document.querySelector('#gen-message').textContent.includes('失敗'));
     const last = calls[calls.length - 1];
-    ok(last && last.county === '小琉球' && last.area === '花瓶岩' && last.days === 3, name + '：自己輸入的縣市、地區正確送出 ' + JSON.stringify(last));
+    ok(last && last.county === '小琉球' && JSON.stringify(last.areas) === '["花瓶岩"]' && last.days === 3, name + '：自己輸入的縣市、地區正確送出 ' + JSON.stringify(last));
 
     // 快選按鈕 → 下拉選單同步
     await pg.click('#country-picks button:has-text("宜蘭縣")');
     ok((await pg.$eval('#g-country-select', (s) => s.value)) === '宜蘭縣' && !(await pg.isVisible('#g-country')), name + '：點「宜蘭縣」快選，下拉選單同步、輸入框收起');
-    ok((await pg.inputValue('#g-city')) === '', name + '：換縣市時清掉原本的地區');
+    ok((await pg.$$('#area-chips li')).length === 0, name + '：換縣市時清掉原本的地區');
     await pg.selectOption('#g-city-select', '礁溪溫泉');
     await pg.click('#budget-picks button[data-budget="3500"]');
     await pg.click('#gen-btn');
     await pg.waitForTimeout(400);
     const last2 = calls[calls.length - 1];
-    ok(last2.county === '宜蘭縣' && last2.area === '礁溪溫泉' && last2.budget === 3500, name + '：下拉選的縣市、地區與預算快選正確送出');
+    ok(last2.county === '宜蘭縣' && JSON.stringify(last2.areas) === '["礁溪溫泉"]' && last2.budget === 3500, name + '：下拉選的縣市、地區與預算快選正確送出');
 
     // 只選縣市 → 推薦地區模式（area 為空）
-    await pg.selectOption('#g-city-select', '');
+    await pg.click('#area-chips li button');
     await pg.click('#gen-btn');
     await pg.waitForTimeout(400);
-    ok(calls[calls.length - 1].area === '', name + '：地區「不指定」時送出空白（推薦 5 個地區）');
+    ok(JSON.stringify(calls[calls.length - 1].areas) === '[]', name + '：移除已選地區後送出空清單（推薦 5 個地區）');
 
     const overflow = await pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     ok(!overflow, name + '：沒有左右捲動');

@@ -100,13 +100,18 @@
               <div class="quick-picks" id="country-picks" aria-label="熱門縣市"></div>
             </div>
             <div class="field">
-              <label for="g-city-select">目的地地區 <span class="req">不指定會推薦 5 個地區</span></label>
+              <label for="g-city-select">目的地地區 <span class="req">可複選，最多 5 個；不選會推薦 5 個地區</span></label>
               <div class="input-icon select-wrap"><span aria-hidden="true">📍</span>
                 <select id="g-city-select"></select>
               </div>
-              <div class="input-icon other-input" id="g-city-other" hidden><span aria-hidden="true">✏️</span>
-                <input id="g-city" name="area" type="text" maxlength="50" placeholder="輸入鄉鎮或景點，例如：大溪" aria-label="其他地區">
+              <div class="other-input add-row" id="g-city-other" hidden>
+                <div class="input-icon"><span aria-hidden="true">✏️</span>
+                  <input id="g-city" type="text" maxlength="50" placeholder="輸入鄉鎮或景點，例如：大溪" aria-label="其他地區">
+                </div>
+                <button type="button" id="g-city-add" class="secondary">加入</button>
               </div>
+              <ul id="area-chips" class="area-chips" aria-label="已選的地區" hidden></ul>
+              <p id="area-count" class="area-count" aria-live="polite"></p>
             </div>
           </div>
           <div class="row">
