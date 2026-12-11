@@ -34,6 +34,7 @@ App 名稱：「下一站・台灣」，標語：「台灣那麼美，下一站�
 | `vendor/qrcode-generator-1.4.4.js` | 產生「分享／轉移收藏」QR Code 的程式庫（MIT 授權） |
 | `tests/` | 自動測試 |
 | `.github/workflows/supabase-keepalive.yml` | 每 2 天自動讀一筆資料，避免 Supabase 免費專案被暫停 |
+| `.github/workflows/guide-refresh.yml` | 每週一自動更新超過 30 天的攻略 |
 
 ## 第一次設定（在 Supabase 後台操作）
 
@@ -64,7 +65,14 @@ https://a0984116769-eng.github.io/nextstop-taiwan/
 
 Supabase 免費方案約一週沒使用就會暫停專案。`.github/workflows/supabase-keepalive.yml` 每 2 天台灣時間 09:17 自動讀一筆資料（只用 publishable key）。失敗時會開 Issue，GitHub 會寄信通知；也可以到 Actions 頁面選「Supabase 自動喚醒」→「Run workflow」手動執行。
 
-函式也支援 `{ "regenerate_id": "<攻略編號>" }` 重新產生攻略（30 天內只能更新一次），之後需要時可以再加自動更新排程。
+## 攻略自動更新
+
+`.github/workflows/guide-refresh.yml` 每週一台灣時間 10:37 檢查一次，把整理日期超過 30 天的攻略，用當初的條件（出發地、交通工具、目的地、天數、預算）重新上網搜尋、重寫，網址不變。
+
+- 每次最多更新 6 篇（每篇約用 4 次 Tavily 搜尋與 1 次 Gemini），控制免費額度；超過 6 篇的下週接著更新。
+- 伺服器函式用 `{ "regenerate_id": "<攻略編號>" }` 重新產生，30 天內已更新過的會被擋下（409），不會重複更新。
+- 單篇失敗時保留原本的內容，下週再試；全部失敗或沒有搜尋金鑰時會開 Issue，GitHub 會寄信通知。
+- 只使用 publishable key，不需要任何 secret。也可以到 Actions 頁面選「攻略自動更新」→「Run workflow」手動執行。
 
 ## 本機預覽
 
