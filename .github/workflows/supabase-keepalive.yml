@@ -2,7 +2,10 @@
 #
 # Supabase 免費方案的專案一段時間（約一週）沒有使用就會被暫停，
 # 「下一站・台灣」的網頁就會讀不到資料。
-# 這個排程每 2 天自動讀一筆資料，讓專案保持活躍。
+# 這個排程每天自動使用一次資料庫與伺服器函式，讓專案保持活躍：
+#   1. 讀攻略、留言兩張資料表，並請資料庫計算筆數（真的執行查詢）
+#   2. 呼叫一次伺服器函式，故意不帶縣市，函式馬上回 400，不會呼叫 AI、不花額度
+# （2026-12 曾經每 2 天只讀一筆資料，Supabase 仍寄信說活動不足，所以改成每天、做比較多事）
 #
 # - 只使用 publishable key（本來就公開在網頁的 config.js 裡），不需要任何 secret。
 # - 讀取失敗（例如專案已被暫停）時，會在這個儲存庫開一個 Issue，GitHub 會寄信通知儲存庫擁有者。
@@ -13,9 +16,8 @@ name: Supabase 自動喚醒
 
 on:
   schedule:
-    # 每 2 天（每月 1、3、5…日）UTC 01:17（台灣時間 09:17）；
-    # 大月 31 日接下個月 1 日時會連續兩天執行，間隔最長 2 天
-    - cron: "17 1 */2 * *"
+    # 每天 UTC 01:17（台灣時間 09:17）；GitHub 常會晚一點才執行
+    - cron: "17 1 * * *"
   workflow_dispatch:
 
 permissions:
@@ -32,25 +34,39 @@ jobs:
       # publishable key：公開金鑰，網頁本來就會用到；絕對不要在這裡放 secret key
       SUPABASE_PUBLISHABLE_KEY: sb_publishable_uhh3LUZmTlTg6mOuctRiDQ_WdJhIL0T
     steps:
-      - name: 讀取一筆攻略，讓 Supabase 保持活躍
+      - name: 使用資料庫與伺服器函式，讓 Supabase 保持活躍
         run: |
-          for attempt in 1 2 3; do
-            : > response.json  # 清空上一次的回應
-            code=$(curl -sS -o response.json -w '%{http_code}' --max-time 30 \
-              -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-              -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
-              "$SUPABASE_URL/rest/v1/tw_guides?select=id&limit=1" || true)
-            code=${code:-000}
-            echo "第 $attempt 次：HTTP $code"
-            if [ "$code" = "200" ]; then
-              echo "Supabase 正常運作"
-              exit 0
-            fi
-            sleep 20
+          # 送一個請求，最多試 3 次；回傳 HTTP 狀態碼
+          req() {
+            local code=000
+            for attempt in 1 2 3; do
+              : > response.json
+              code=$(curl -sS -o response.json -w '%{http_code}' --max-time 30 \
+                -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+                -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" "$@" || true)
+              code=${code:-000}
+              case "$code" in 2??|400) echo "$code"; return ;; esac
+              sleep 20
+            done
+            echo "$code"
+          }
+          failed=0
+          # 1. 讀資料表並計算筆數
+          for table in tw_guides tw_comments; do
+            code=$(req -H "Prefer: count=exact" "$SUPABASE_URL/rest/v1/$table?select=id&limit=1")
+            echo "讀取 $table：HTTP $code"
+            case "$code" in 200|206) ;; *) failed=1 ;; esac
           done
-          echo "::error::Supabase 沒有正常回應（HTTP $code）。專案可能已被暫停，請到 Supabase 後台恢復。"
-          cat response.json || true
-          exit 1
+          # 2. 呼叫伺服器函式：故意不帶縣市，預期馬上回 400（不會呼叫 AI）
+          code=$(req -X POST -H "Content-Type: application/json" -d '{"keepalive":true}' "$SUPABASE_URL/functions/v1/generate-tw-guide")
+          echo "呼叫伺服器函式：HTTP $code（預期 400）"
+          [ "$code" = "400" ] || failed=1
+          if [ "$failed" = "1" ]; then
+            echo "::error::Supabase 沒有正常回應。專案可能已被暫停，請到 Supabase 後台恢復。"
+            cat response.json || true
+            exit 1
+          fi
+          echo "Supabase 正常運作"
 
       - name: 失敗時開 Issue 通知
         if: failure()
