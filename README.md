@@ -26,6 +26,7 @@ App 名稱：「下一站・台灣」，標語：「台灣那麼美，下一站�
 | `index.html`、`style.css`、`app.js` | 網頁（純 HTML／CSS／JavaScript） |
 | `config.js` | Supabase 網址與 publishable key |
 | `manifest.webmanifest`、`sw.js`、`icons/` | PWA：安裝到主畫面、離線開啟。修改網頁檔案後，請把 `sw.js` 的 `VERSION` 加 1 |
+| `supabase/keepalive.sql` | 自動喚醒用的心跳表與 `tw_keepalive()` 函式（在 SQL Editor 執行一次） |
 | `supabase/schema.sql` | 資料表 `tw_guides`、`tw_comments`、`tw_reports` 與存取規則 |
 | `supabase/functions/generate-tw-guide/index.ts` | 伺服器端函式：產生攻略、推薦地區 |
 | `places.js` | 縣市、地區下拉選單資料 |
@@ -33,7 +34,7 @@ App 名稱：「下一站・台灣」，標語：「台灣那麼美，下一站�
 | `images/hero/` | 首頁輪播的台灣風景照片（維基共享資源，來源見頁尾） |
 | `vendor/qrcode-generator-1.4.4.js` | 產生「分享／轉移收藏」QR Code 的程式庫（MIT 授權） |
 | `tests/` | 自動測試 |
-| `.github/workflows/supabase-keepalive.yml` | 每 2 天自動讀一筆資料，避免 Supabase 免費專案被暫停 |
+| `.github/workflows/supabase-keepalive.yml` | 每天自動使用資料庫與伺服器函式，避免 Supabase 免費專案被暫停 |
 | `.github/workflows/guide-refresh.yml` | 每週一自動更新超過 30 天的攻略 |
 
 ## 第一次設定（在 Supabase 後台操作）
@@ -63,7 +64,7 @@ https://a0984116769-eng.github.io/nextstop-taiwan/
 
 ## 自動喚醒 Supabase
 
-Supabase 免費方案約一週沒使用就會暫停專案。`.github/workflows/supabase-keepalive.yml` 每 2 天台灣時間 09:17 自動讀一筆資料（只用 publishable key）。失敗時會開 Issue，GitHub 會寄信通知；也可以到 Actions 頁面選「Supabase 自動喚醒」→「Run workflow」手動執行。
+Supabase 免費方案約一週沒使用就會暫停專案。`.github/workflows/supabase-keepalive.yml` 每天台灣時間 09:17 讀攻略、留言兩張資料表並計算筆數，再呼叫一次伺服器函式（故意不帶縣市，馬上回 400，不會呼叫 AI），最後寫入一次「心跳」（更新 `tw_keepalive` 表唯一的一列，見 `supabase/keepalive.sql`），只用 publishable key。曾經每 2 天只讀一筆資料，Supabase 仍寄信說活動不足，所以改成現在的做法。失敗時會開 Issue，GitHub 會寄信通知；也可以到 Actions 頁面選「Supabase 自動喚醒」→「Run workflow」手動執行。
 
 ## 攻略自動更新
 
