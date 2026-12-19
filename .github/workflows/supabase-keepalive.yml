@@ -5,6 +5,7 @@
 # 這個排程每天自動使用一次資料庫與伺服器函式，讓專案保持活躍：
 #   1. 讀攻略、留言兩張資料表，並請資料庫計算筆數（真的執行查詢）
 #   2. 呼叫一次伺服器函式，故意不帶縣市，函式馬上回 400，不會呼叫 AI、不花額度
+#   3. 寫入一次「心跳」：更新 tw_keepalive 表唯一的一列（見 supabase/keepalive.sql），讓資料庫有真正的寫入
 # （2026-12 曾經每 2 天只讀一筆資料，Supabase 仍寄信說活動不足，所以改成每天、做比較多事）
 #
 # - 只使用 publishable key（本來就公開在網頁的 config.js 裡），不需要任何 secret。
@@ -67,6 +68,26 @@ jobs:
             exit 1
           fi
           echo "Supabase 正常運作"
+
+      - name: 寫入一次心跳（真正的資料庫寫入）
+        run: |
+          : > ping.json
+          code=$(curl -sS -o ping.json -w '%{http_code}' --max-time 30 -X POST \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/tw_keepalive" || true)
+          code=${code:-000}
+          echo "心跳：HTTP $code $(cat ping.json)"
+          if [ "$code" = "200" ]; then
+            echo "已寫入心跳"
+          elif [ "$code" = "404" ]; then
+            # 還沒在 Supabase 建立 tw_keepalive 函式：只提醒，不算失敗（讀取已經成功）
+            echo "::warning::Supabase 還沒有 tw_keepalive 函式。請到 Supabase 後台的 SQL Editor 執行 supabase/keepalive.sql。"
+          else
+            echo "::error::寫入心跳失敗（HTTP $code）"
+            exit 1
+          fi
 
       - name: 失敗時開 Issue 通知
         if: failure()
